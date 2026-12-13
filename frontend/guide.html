@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#102A43" />
+  <title>RoadGuard AI - How to report a pothole</title>
+  <style>
+    :root {
+      --navy: #102A43; --navy-dark: #0B1F33; --navy-soft: #1B3B5A;
+      --orange: #F97316; --orange-dark: #EA580C; --orange-soft: #FFF1E6;
+      --white: #FFFFFF; --gray: #F3F6F8; --gray-line: #D9E2EC; --navy-tint: #E3EAF1;
+      --ink: #102A43; --muted: #627D98; --ok: #1B7F4B; --err: #C0392B;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--gray); line-height: 1.55; }
+    header {
+      background: linear-gradient(100deg, var(--navy-dark), var(--navy) 50%, var(--navy-soft));
+      color: #fff; padding: 12px 22px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      border-bottom: 3px solid var(--orange); box-shadow: 0 4px 14px rgba(16, 42, 67, .35);
+    }
+    .brand { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+    .brand::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 4px rgba(249, 115, 22, .25); }
+    .hbtn { padding: 7px 16px; color: #fff; text-decoration: none; background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .45); border-radius: 20px; font-size: 13px; font-weight: 600; }
+    .hbtn:hover { background: var(--orange); color: var(--navy); border-color: var(--orange); }
+
+    main { max-width: 860px; margin: 24px auto 40px; padding: 0 14px; }
+    .intro, .step, .tips, .faq { background: #fff; border-radius: 18px; border-top: 5px solid var(--orange); box-shadow: 0 12px 32px rgba(16, 42, 67, .12); padding: 24px 26px; margin-bottom: 20px; }
+    h1 { margin: 0 0 8px; font-size: 26px; color: var(--navy); }
+    h2 { margin: 0 0 4px; font-size: 21px; color: var(--navy); display: flex; align-items: center; gap: 12px; }
+    h2 .n { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; background: var(--orange); color: var(--navy); display: inline-flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 800; }
+    p { margin: 8px 0; font-size: 14.5px; }
+    .lead { color: var(--muted); }
+    .flow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .flow a { text-decoration: none; color: var(--navy); font-size: 13px; font-weight: 700; padding: 6px 13px; border: 1.5px solid var(--navy); border-radius: 16px; }
+    .flow a:hover { background: var(--orange); border-color: var(--orange); }
+    .do { margin: 10px 0 0; padding-left: 20px; font-size: 14.5px; }
+    .do li { margin: 4px 0; }
+    .hint { font-size: 13.5px; background: var(--orange-soft); border-left: 4px solid var(--orange); padding: 9px 12px; border-radius: 8px; margin-top: 12px; }
+
+    /* ---------- mini replica of the real screens ---------- */
+    .shot { margin-top: 16px; border: 1px solid var(--gray-line); border-radius: 14px; overflow: hidden; background: var(--gray); box-shadow: 0 6px 18px rgba(16, 42, 67, .12); }
+    .shot .bar { background: var(--navy); color: #fff; padding: 7px 12px; font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--orange); }
+    .shot .bar .av { width: 24px; height: 24px; border-radius: 50%; background: var(--orange); color: var(--navy); border: 2px solid #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; }
+    .shot .body { padding: 16px 18px; position: relative; }
+    .m-lab { font-size: 12px; font-weight: 700; margin: 10px 0 4px; }
+    .m-in { background: #fff; border: 1.5px solid var(--gray-line); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; color: var(--muted); }
+    .m-in.fill { color: var(--ink); background: var(--orange-soft); border-color: var(--orange); }
+    .m-row { display: flex; gap: 8px; } .m-row > * { flex: 1; }
+    .m-btn { display: inline-block; margin-top: 10px; background: var(--orange); color: var(--navy); font-weight: 800; font-size: 12.5px; padding: 8px 20px; border-radius: 20px; }
+    .m-file { display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--gray-line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+    .m-file b { background: var(--navy); color: #fff; padding: 4px 11px; border-radius: 6px; font-weight: 600; }
+    .m-ok { margin-top: 10px; color: var(--ok); font-weight: 700; font-size: 12.5px; }
+    .cno { font-family: Consolas, monospace; font-weight: 700; font-size: 12px; background: var(--orange-soft); border: 1px solid var(--orange); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+    table.m { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; background: #fff; }
+    table.m th { background: var(--navy); color: #fff; text-align: left; padding: 6px 7px; white-space: nowrap; }
+    table.m td { padding: 6px 7px; border-bottom: 1px solid var(--gray-line); }
+    .badge { padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; background: var(--orange-soft); border: 1px solid var(--orange); color: #9A3412; }
+    .badge.done { background: var(--navy-tint); border-color: #1E3A8A; color: #1E3A8A; }
+    /* numbered pointers placed on the screens */
+    .pin { position: absolute; z-index: 2; width: 22px; height: 22px; border-radius: 50%; background: #DC2626; color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+    .legend { font-size: 13px; margin: 10px 0 0; padding-left: 0; list-style: none; }
+    .legend li { margin: 4px 0; display: flex; gap: 8px; align-items: flex-start; }
+    .legend .pin { position: static; flex: 0 0 auto; width: 20px; height: 20px; font-size: 11px; }
+
+    /* ---------- geotag app block ---------- */
+    .app { display: flex; gap: 16px; align-items: flex-start; margin-top: 14px; background: var(--gray); border: 1px solid var(--gray-line); border-radius: 14px; padding: 14px; }
+    .app img { width: 170px; max-width: 38%; height: auto; border-radius: 14px; box-shadow: 0 6px 16px rgba(16, 42, 67, .25); flex: 0 0 auto; }
+    .app .do { margin-top: 6px; font-size: 14px; }
+    @media (max-width: 560px) { .app { flex-direction: column; } .app img { max-width: 60%; align-self: center; } }
+
+    /* ---------- photo examples ---------- */
+    .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 14px; }
+    .ph { border-radius: 12px; overflow: hidden; background: #fff; border: 2px solid var(--gray-line); margin: 0; }
+    .ph svg { display: block; width: 100%; height: auto; }
+    .ph figcaption { font-size: 12.5px; padding: 8px 10px; font-weight: 600; }
+    .ph.good { border-color: var(--ok); } .ph.good figcaption { color: var(--ok); }
+    .ph.bad { border-color: var(--err); } .ph.bad figcaption { color: var(--err); }
+    details { border-bottom: 1px solid var(--gray-line); padding: 10px 0; }
+    details:last-child { border-bottom: 0; }
+    summary { cursor: pointer; font-weight: 700; font-size: 14.5px; color: var(--navy); }
+    details p { color: var(--ink); margin: 6px 0 0; }
+    .cta { text-align: center; margin-top: 10px; }
+    .cta a { display: inline-block; background: var(--orange); color: var(--navy); font-weight: 800; text-decoration: none; padding: 12px 30px; border-radius: 26px; box-shadow: 0 6px 16px rgba(249, 115, 22, .4); }
+    .cta a:hover { background: var(--orange-dark); }
+    @media (max-width: 520px) { .intro, .step, .tips, .faq { padding: 18px 16px; } h2 { font-size: 18px; } .m-row { flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <!-- the pothole scene used by every photo example -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="scene" viewBox="0 0 200 130">
+        <rect width="200" height="130" fill="#8FC5EE"/>
+        <circle cx="168" cy="22" r="11" fill="#FFE08A"/>
+        <rect y="40" width="200" height="14" fill="#6E8F5B"/>
+        <polygon points="0,130 200,130 200,54 0,54" fill="#6B7178"/>
+        <rect x="97" y="62" width="6" height="8" fill="#F2F2F2"/><rect x="95" y="84" width="10" height="14" fill="#F2F2F2"/>
+        <ellipse cx="62" cy="106" rx="34" ry="13" fill="#2B2F33"/>
+        <ellipse cx="62" cy="104" rx="29" ry="9.5" fill="#15181A"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <span class="brand">RoadGuard AI</span>
+    <a class="hbtn" href="/dashboard/user.html">Back to report page</a>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>New here? Start with this guide</h1>
+      <p>RoadGuard AI helps you report a damaged road. You send one photo of a pothole, the AI checks it, and the road department sees it on a map and repairs it. You get a complaint number and an email when the pothole is repaired. The best way to report is with a photo taken by a geotag camera app, because it records the exact location.</p>
+      <p class="lead">It takes about one minute. Follow the 5 steps below. Each step shows the exact screen you will see.</p>
+      <div class="flow">
+        <a href="#s1">1 Take photo</a><a href="#s2">2 Choose photo</a>
+        <a href="#s3">3 Location</a><a href="#s4">4 Submit</a><a href="#s5">5 Track</a>
+      </div>
+    </section>
+
+    <!-- STEP 1 -->
+    <section class="step" id="s1">
+      <h2><span class="n">1</span>Take a clear photo with a geotag camera app</h2>
+      <p>Take the pothole photo with a <b>geotag camera app</b> from the Play Store. It prints the exact place on the photo, so the location is filled in for you.</p>
+      <div class="app">
+        <img src="geo_tag_app_image.jpg" alt="Example of a geotag camera app: a photo with place name, address, date and weather printed at the bottom" />
+        <div>
+          <b>How to get it</b>
+          <ol class="do">
+            <li>Open the <b>Play Store</b> on your phone.</li>
+            <li>Search for <b>geotag camera</b> (also called GPS map camera or geo tag photo camera) and install one that looks like the picture.</li>
+            <li>Open the app and press <b>Allow</b> when it asks for camera and location permission. Turn on your phone <b>Location (GPS)</b>.</li>
+            <li>In the app settings, make sure the stamp shows <b>Latitude and Longitude</b>. The example picture shows the place name and address, so switch the latitude and longitude on too.</li>
+            <li>Take the photo of the pothole inside the app. The place, date and time are printed at the bottom of the photo.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="hint">Do not have the app or no internet? Take a normal photo and type the latitude and longitude yourself in step 3. Both ways work.</p>
+      <p style="margin-top:16px">Whichever camera you use, take the photo in <b>daylight</b> and keep it clear:</p>
+      <div class="photos">
+        <figure class="ph good"><svg viewBox="0 0 200 130"><use href="#scene"/></svg><figcaption>Good: daylight, whole pothole visible, close enough</figcaption></figure>
+        <figure class="ph bad"><svg viewBox="0 0 200 130"><use href="#scene" style="filter:brightness(.22) saturate(.6)"/><circle cx="168" cy="22" r="9" fill="#E8EEF5"/><circle cx="160" cy="19" r="8" fill="#0b1626"/></svg><figcaption>Do not upload: night or very dark photo</figcaption></figure>
+        <figure class="ph bad"><svg viewBox="0 0 200 130"><use href="#scene" style="filter:blur(3.5px)"/></svg><figcaption>Do not upload: blurry photo</figcaption></figure>
+        <figure class="ph bad"><svg viewBox="0 0 200 130"><rect width="200" height="130" fill="#8FC5EE"/><g transform="translate(60 32) scale(.42)"><use href="#scene" width="200" height="130"/></g><rect y="88" width="200" height="42" fill="#6B7178"/></svg><figcaption>Do not upload: too far away</figcaption></figure>
+      </div>
+      <ul class="do">
+        <li>Stand about 1 to 2 metres from the pothole.</li>
+        <li>Keep the whole pothole inside the picture and hold the phone steady.</li>
+        <li>One pothole per photo gives the clearest result.</li>
+        <li>These pictures are drawings to show the idea. Your real photo will look like a normal camera photo.</li>
+      </ul>
+      <p class="hint"><b>Please do not upload night-time or dark photos.</b> The AI cannot see the pothole properly, so the report may be rejected. Wait for daylight and take the photo again.</p>
+    </section>
+
+    <!-- STEP 2 -->
+    <section class="step" id="s2">
+      <h2><span class="n">2</span>Choose the photo</h2>
+      <p>After login you land on the <b>Report a pothole</b> page. Under <b>1. Photo of the pothole</b>, press <b>Choose File</b> and pick your photo.</p>
+      <div class="shot"><div class="bar"><span>RoadGuard AI</span><span class="av">H</span></div>
+        <div class="body">
+          <b style="font-size:16px">Report a pothole</b>
+          <div class="m-lab">1. Photo of the pothole</div>
+          <div class="m-file"><b>Choose File</b><span>pothole.jpg</span></div>
+          <div style="margin-top:10px;width:110px;height:72px;border-radius:8px;border:3px solid var(--orange-soft);overflow:hidden"><svg viewBox="0 0 200 130" style="display:block"><use href="#scene"/></svg></div>
+          <span class="pin" style="top:58px;right:14px">1</span>
+          <span class="pin" style="top:104px;left:130px">2</span>
+        </div>
+      </div>
+      <ul class="legend">
+        <li><span class="pin">1</span>Press <b>Choose File</b>. On a phone you can pick from the gallery or take a new photo.</li>
+        <li><span class="pin">2</span>A small preview appears. Check that the pothole is visible and the photo is bright and sharp.</li>
+      </ul>
+      <p class="hint">Upload the photo straight from the geotag camera app. Do not send it through WhatsApp first and do not use a screenshot, because the location data can be lost.</p>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="step" id="s3">
+      <h2><span class="n">3</span>Check the location of the pothole</h2>
+      <p>Use <b>one</b> of these two ways. A geotag photo is the easiest.</p>
+      <div class="shot"><div class="bar"><span>2. Location</span></div>
+        <div class="body">
+          <div class="m-in">Area name, for example Kalavasal (optional)</div>
+          <div class="m-row" style="margin-top:8px"><div class="m-in fill">9.9677</div><div class="m-in fill">78.1513</div></div>
+          <div class="m-ok">Location read from the photo: 9.9677, 78.1513. Please check the numbers before you submit.</div>
+        </div>
+      </div>
+      <ul class="legend">
+        <li><span class="pin">1</span><span><b>Geotag camera photo (recommended):</b> choose the photo and wait a few seconds. The page reads the location printed on it, or the GPS saved inside it, and fills the two orange boxes. Check that the numbers are right.</span></li>
+        <li><span class="pin">2</span><span><b>Type latitude and longitude yourself:</b> if the boxes stay empty, open Google Maps, press and hold the exact spot of the pothole, and copy the two numbers shown (for example 9.9677 and 78.1513). Type them in the Latitude and Longitude boxes exactly.</span></li>
+      </ul>
+      <p class="hint">Last option: typing only an <b>area name</b> such as Kalavasal also works, but it is less exact. Type the real place where you saw the pothole. A wrong location sends the repair team to the wrong road.</p>
+    </section>
+
+    <!-- STEP 4 -->
+    <section class="step" id="s4">
+      <h2><span class="n">4</span>Submit and keep your complaint number</h2>
+      <p>Press the orange <b>Submit report</b> button and wait a few seconds while the AI checks your photo.</p>
+      <div class="shot"><div class="bar"><span>RoadGuard AI</span><span class="av">H</span></div>
+        <div class="body">
+          <span class="m-btn" style="margin-top:0">Submit report</span>
+          <div class="m-ok">Report saved. Your complaint number is <span class="cno">RG-2026-000012</span>. 1 pothole(s) found. Uploaded on 05 Dec 2026, 10:30 AM.</div>
+          <span class="pin" style="top:10px;left:150px">1</span>
+          <span class="pin" style="top:36px;right:14px">2</span>
+        </div>
+      </div>
+      <ul class="legend">
+        <li><span class="pin">1</span>Press <b>Submit report</b> once. The button waits while the photo is analysed.</li>
+        <li><span class="pin">2</span>The green message gives your unique complaint number. Note it down.</li>
+      </ul>
+      <p class="hint">If you see "No pothole was found", the AI could not see a pothole. Take a clearer, closer, daylight photo and try again.</p>
+    </section>
+
+    <!-- STEP 5 -->
+    <section class="step" id="s5">
+      <h2><span class="n">5</span>Track your report</h2>
+      <p>Scroll down to <b>My uploads</b>. Every report you sent is listed here, newest first.</p>
+      <div class="shot"><div class="bar"><span>My uploads</span></div>
+        <div class="body" style="overflow-x:auto">
+          <table class="m"><tr><th>Complaint no.</th><th>Date</th><th>Time</th><th>Location</th><th>Potholes</th><th>Size</th><th>Status</th></tr>
+            <tr><td><span class="cno">RG-2026-000012</span></td><td>05 Dec 2026</td><td>10:30 AM</td><td>Kalavasal</td><td>1</td><td>Medium</td><td><span class="badge">Pending</span></td></tr>
+            <tr><td><span class="cno">RG-2026-000009</span></td><td>01 Dec 2026</td><td>04:10 PM</td><td>Anna Nagar</td><td>2</td><td>Large</td><td><span class="badge done">Repaired</span></td></tr>
+          </table>
+        </div>
+      </div>
+      <ul class="do">
+        <li><b>Pending</b> means the report is waiting for repair. <b>Repaired</b> means the road is fixed, and you also get an email.</li>
+        <li>Places reported by several different people are repaired earlier, so a second report of the same pothole helps.</li>
+        <li>Need help any time? Press <b>Assistant</b> at the top right and tap a question button. Press your <b>round profile circle</b> to change your password or log out.</li>
+      </ul>
+    </section>
+
+    <section class="faq">
+      <h2>Common questions</h2>
+      <details><summary>It says "No location found".</summary><p>Your photo has no GPS and no readable location text. Retake it with a geotag camera app (with latitude and longitude switched on), or type the latitude and longitude yourself and submit again.</p></details>
+      <details><summary>It says "No pothole was found".</summary><p>Upload a brighter, sharper photo taken in daylight from 1 to 2 metres away, with the whole pothole in view.</p></details>
+      <details><summary>The photo will not upload.</summary><p>Use a JPG or PNG photo smaller than 15 MB. If your iPhone saves HEIC photos, set Camera, Formats, <b>Most Compatible</b>.</p></details>
+      <details><summary>Can I report the same pothole again?</summary><p>Yes. Each photo gets its own complaint number. Reports of the same spot are grouped, and more reports raise its priority.</p></details>
+      <div class="cta"><a href="/dashboard/user.html">I am ready: report a pothole</a></div>
+    </section>
+  </main>
+
+  <script>
+    // only logged-in people can open this page, the same rule as the report page
+    fetch("/auth/me").then(r => { if (!r.ok) location.href = "/dashboard/login.html"; })
+      .catch(() => {});
+  </script>
+</body>
+</html>

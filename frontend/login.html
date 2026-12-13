@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0B1F33" />
+  <title>RoadGuard AI - Login</title>
+  <style>
+    :root {
+      --navy: #102A43; --navy-dark: #0B1F33; --navy-soft: #1B3B5A;
+      --orange: #F97316; --orange-dark: #EA580C; --orange-soft: #FFF1E6;
+      --white: #FFFFFF;
+      --h: 48vh;                    /* height of the road area (the horizon sits above it) */
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", Arial, sans-serif; color: #fff;
+      min-height: 100vh; margin: 0; padding: 24px 0;
+      display: flex; justify-content: center; align-items: center;
+      background: linear-gradient(180deg, #050d17 0%, #0B1F33 34%, #123252 52%, #0B1F33 100%);
+      background-attachment: fixed;
+      overflow-x: hidden;
+    }
+
+    /* =================== BACKGROUND SCENE =================== */
+    .scene { position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
+    .scene > * { position: absolute; }
+
+    /* soft stars */
+    .stars {
+      inset: 0 0 56% 0;
+      background-image:
+        radial-gradient(1.5px 1.5px at 7% 16%, #fff 50%, transparent 52%),
+        radial-gradient(1px 1px at 15% 34%, #fff 50%, transparent 52%),
+        radial-gradient(2px 2px at 24% 10%, #fff 50%, transparent 52%),
+        radial-gradient(1px 1px at 33% 26%, #fff 50%, transparent 52%),
+        radial-gradient(1.5px 1.5px at 42% 14%, #fff 50%, transparent 52%),
+        radial-gradient(1px 1px at 58% 30%, #fff 50%, transparent 52%),
+        radial-gradient(2px 2px at 66% 9%, #fff 50%, transparent 52%),
+        radial-gradient(1px 1px at 74% 24%, #fff 50%, transparent 52%),
+        radial-gradient(1.5px 1.5px at 83% 15%, #fff 50%, transparent 52%),
+        radial-gradient(1px 1px at 92% 33%, #fff 50%, transparent 52%),
+        radial-gradient(2px 2px at 96% 8%, #fff 50%, transparent 52%);
+      animation: twinkle 5s ease-in-out infinite alternate;
+    }
+    @keyframes twinkle { from { opacity: .3; } to { opacity: .9; } }
+
+    /* the light at the end of the road */
+    .glow {
+      left: 0; right: 0; bottom: var(--h); height: 46vh;
+      background: radial-gradient(ellipse 55% 85% at 50% 100%, rgba(249, 115, 22, .55), rgba(249, 115, 22, .14) 45%, transparent 72%);
+    }
+    .core {
+      left: 50%; bottom: var(--h); width: 150px; height: 74px; margin-left: -75px; border-radius: 150px 150px 0 0;
+      background: radial-gradient(ellipse at 50% 100%, #fff 0%, #FFD9B0 25%, rgba(249, 115, 22, .8) 55%, transparent 76%);
+      filter: blur(6px); animation: breathe 5s ease-in-out infinite alternate;
+    }
+    @keyframes breathe { from { opacity: .75; transform: scale(.96); } to { opacity: 1; transform: scale(1.06); } }
+
+    /* distant skyline */
+    .skyline { left: 0; width: 100%; bottom: calc(var(--h) - 1px); height: 92px; z-index: 2; }
+    .win { animation: twinkle 3.5s ease-in-out infinite alternate; }
+    .hline {
+      left: 0; right: 0; bottom: var(--h); height: 1px; z-index: 3;
+      background: linear-gradient(90deg, transparent, rgba(249, 115, 22, .9), transparent);
+      box-shadow: 0 0 18px 2px rgba(249, 115, 22, .5);
+    }
+
+    /* the road in perspective */
+    .stage {
+      left: 0; right: 0; bottom: 0; height: var(--h); z-index: 1; overflow: hidden;
+      perspective: 380px; perspective-origin: 50% 0;
+    }
+    .stage::after {   /* atmospheric haze at the horizon and a soft dark edge at the bottom */
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background:
+        linear-gradient(to bottom, rgba(249, 115, 22, .32), rgba(249, 115, 22, .06) 30%, transparent 55%),
+        linear-gradient(to top, rgba(5, 13, 23, .75), transparent 38%);
+    }
+    .floor {
+      position: absolute; left: 50%; bottom: 0; width: 2600px; height: 4800px; margin-left: -1300px;
+      transform-origin: 50% 100%; transform: rotateX(82deg);
+      background: linear-gradient(90deg, #050d17, #0a1a2b 50%, #050d17);
+    }
+    .floor > * { position: absolute; }
+    .asphalt {
+      top: 0; bottom: 0; left: 50%; width: 900px; margin-left: -450px;
+      background: linear-gradient(90deg, #0a1826, #112b43 50%, #0a1826);
+    }
+    .edge {
+      top: 0; bottom: 0; left: 50%; width: 10px; margin-left: calc(var(--x) - 5px);
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .75), transparent);
+    }
+    .dash {
+      top: 0; bottom: 0; left: 50%; width: 16px; margin-left: -8px;
+      background: linear-gradient(to bottom, #FDBA74 0 50%, transparent 50% 100%);
+      background-size: 100% 700px; animation: flow .8s linear infinite;
+    }
+    .dash.w {
+      width: 10px; margin-left: calc(var(--x) - 5px);
+      background-image: linear-gradient(to bottom, rgba(255, 255, 255, .55) 0 50%, transparent 50% 100%);
+    }
+    @keyframes flow { to { background-position: 0 700px; } }
+
+    /* a soft "scanning" wave travelling down the road */
+    .scan {
+      left: 50%; width: 900px; margin-left: -450px; top: 0; height: 280px;
+      background: linear-gradient(to bottom, transparent, rgba(249, 115, 22, .18) 50%, transparent);
+      animation: sweep 7s linear infinite;
+    }
+    @keyframes sweep { from { transform: translateY(4800px); } to { transform: translateY(-300px); } }
+
+    /* light trails of passing traffic (left-hand traffic: away on the left, oncoming on the right) */
+    .trail {
+      left: 50%; top: 0; width: 12px; height: 560px; margin-left: calc(var(--x) - 6px); border-radius: 8px;
+      animation-duration: var(--d); animation-delay: var(--t); animation-timing-function: linear; animation-iteration-count: infinite;
+      will-change: transform;
+    }
+    .trail.toward {
+      animation-name: rush;
+      background: linear-gradient(to bottom, rgba(249, 115, 22, 0), rgba(249, 115, 22, .55) 55%, #FFD2A8 100%);
+      box-shadow: 0 0 18px 6px rgba(249, 115, 22, .45);
+    }
+    .trail.away {
+      animation-name: away;
+      background: linear-gradient(to top, rgba(255, 99, 80, 0), rgba(255, 99, 80, .55) 55%, #FFB9AD 100%);
+      box-shadow: 0 0 18px 6px rgba(255, 99, 80, .38);
+    }
+    @keyframes rush { from { transform: translateY(-600px); } to { transform: translateY(4500px); } }
+    @keyframes away { from { transform: translateY(4500px); } to { transform: translateY(-600px); } }
+
+    /* slowly turning radar rings behind the card */
+    .ring { left: 50%; top: 50%; border-radius: 50%; z-index: 2; }
+    .r1 { width: 640px; height: 640px; margin: -320px 0 0 -320px; border: 1px dashed rgba(249, 115, 22, .38); animation: spin 70s linear infinite; }
+    .r1::after {
+      content: ""; position: absolute; top: -5px; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+      background: var(--orange); box-shadow: 0 0 14px 4px rgba(249, 115, 22, .7);
+    }
+    .r2 { width: 500px; height: 500px; margin: -250px 0 0 -250px; border: 1px solid rgba(255, 255, 255, .10); animation: spin 50s linear infinite reverse; }
+    .r2::after {
+      content: ""; position: absolute; bottom: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
+      background: #fff; box-shadow: 0 0 12px 3px rgba(255, 255, 255, .5);
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* floating light particles */
+    .bk {
+      bottom: -20px; left: var(--l); width: var(--s); height: var(--s); border-radius: 50%; background: var(--c);
+      opacity: 0; filter: blur(1.5px); z-index: 3; animation: rise var(--d) ease-in infinite; animation-delay: var(--t);
+    }
+    @keyframes rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .55; } 100% { transform: translateY(-85vh); opacity: 0; } }
+
+    /* floating glass chips */
+    .chip {
+      z-index: 5; display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap;
+      background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18);
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+      animation: bob 6s ease-in-out infinite;
+    }
+    .chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--orange); animation: pulse 2s infinite; }
+    .c1 { left: 7%; top: 30%; }
+    .c2 { right: 7%; top: 56%; animation-delay: -2s; }
+    .c3 { left: 9%; top: 64%; animation-delay: -4s; }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, .7); } 70%, 100% { box-shadow: 0 0 0 10px rgba(249, 115, 22, 0); } }
+
+    /* =================== LOGIN CARD (frosted glass) =================== */
+    .card {
+      position: relative; z-index: 10; width: 360px; max-width: 92vw; overflow: hidden;
+      background: linear-gradient(160deg, rgba(27, 59, 90, .72), rgba(11, 31, 51, .80));
+      -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, .16); border-radius: 22px;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .14);
+      animation: rise2 .8s cubic-bezier(.2, .8, .2, 1) both;
+    }
+    @keyframes rise2 { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+    .brand {
+      position: relative; text-align: center; padding: 28px 24px 20px;
+      background: radial-gradient(120% 120% at 50% 0%, rgba(249, 115, 22, .22), transparent 60%);
+    }
+    .brand::after {
+      content: ""; position: absolute; left: 18%; right: 18%; bottom: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--orange), transparent);
+    }
+    .brand svg { width: 58px; height: 58px; filter: drop-shadow(0 0 14px rgba(249, 115, 22, .55)); animation: floaty 3.5s ease-in-out infinite; }
+    @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    .dashes { animation: dash 1s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -13; } }
+    .brand h2 { margin: 10px 0 2px; font-size: 26px; font-weight: 800; letter-spacing: .5px; color: #fff; }
+    .brand p { margin: 0; font-size: 13px; color: #BCCCDC; }
+    .body-wrap { padding: 8px 24px 26px; }
+
+    input, button { width: 100%; padding: 12px 13px; margin-top: 11px; font-size: 14px; }
+    input {
+      background: rgba(255, 255, 255, .08); color: #fff; border: 1.5px solid rgba(255, 255, 255, .18); border-radius: 11px; outline: none;
+      transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    input:focus { border-color: var(--orange); background: rgba(255, 255, 255, .12); box-shadow: 0 0 0 4px rgba(249, 115, 22, .25); }
+    input::placeholder { color: rgba(255, 255, 255, .55); }
+    input:-webkit-autofill {
+      -webkit-text-fill-color: #fff; caret-color: #fff;
+      box-shadow: 0 0 1000px #1B3B5A inset; border-color: rgba(255, 255, 255, .25);
+    }
+    /* username check: red when the name is taken, green when it is free */
+    input.bad, input.bad:focus { border-color: #FF8A7A; box-shadow: 0 0 0 4px rgba(255, 99, 80, .22); }
+    input.good, input.good:focus { border-color: #5FD38D; box-shadow: 0 0 0 4px rgba(95, 211, 141, .20); }
+    .fhint { min-height: 18px; margin: 5px 3px 0; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: #BCCCDC; }
+    .fhint.bad { color: #FFB4A9; }
+    .fhint.good { color: #A8F0C2; }
+    button {
+      cursor: pointer; background: var(--orange); color: var(--navy); border: 0; border-radius: 11px;
+      font-weight: 800; letter-spacing: .3px; box-shadow: 0 8px 20px rgba(249, 115, 22, .40);
+      transition: background .15s, transform .08s, box-shadow .15s;
+    }
+    button:hover { background: var(--orange-dark); transform: translateY(-1px); box-shadow: 0 12px 24px rgba(249, 115, 22, .5); }
+    button:active { transform: translateY(0); }
+    button.alt { background: transparent; color: #fff; border: 1.5px solid rgba(255, 255, 255, .55); box-shadow: none; font-weight: 700; }
+    button.alt:hover { background: rgba(255, 255, 255, .12); box-shadow: none; }
+    button:disabled { opacity: .5; cursor: default; transform: none; box-shadow: none; }
+
+    /* CHANGED: show password checkbox */
+    .showpw {
+      display: flex; align-items: center; gap: 8px; margin-top: 12px;
+      font-size: 13px; font-weight: 600; color: #E6EDF4; cursor: pointer; user-select: none;
+    }
+    .showpw input { width: auto; margin: 0; padding: 0; accent-color: var(--orange); cursor: pointer; }
+
+    .code { letter-spacing: 8px; text-align: center; font-size: 22px; font-weight: 800; color: #fff; }
+    .hint {
+      font-size: 13px; color: #E6EDF4; margin-top: 12px; line-height: 1.5;
+      background: rgba(249, 115, 22, .14); border-left: 4px solid var(--orange); padding: 9px 11px; border-radius: 8px;
+    }
+    .link {
+      display: block; text-align: center; margin-top: 16px; font-size: 13px; font-weight: 600;
+      color: #E6EDF4; cursor: pointer; text-decoration: underline; text-decoration-color: var(--orange); text-underline-offset: 3px;
+    }
+    .link:hover { color: #FDBA74; }
+    #msg { margin-top: 12px; font-size: 14px; color: #FFB4A9; line-height: 1.4; text-align: center; }
+    #msg:not(:empty) { background: rgba(192, 57, 43, .28); padding: 9px 11px; border-radius: 8px; }
+    #msg.ok { color: #A8F0C2; }
+    #msg.ok:not(:empty) { background: rgba(27, 127, 75, .30); }
+
+    @media (max-width: 980px) { .chip { display: none; } }
+    @media (max-width: 700px) { .ring { display: none; } }
+    /* people who prefer no motion get a still picture */
+    @media (prefers-reduced-motion: reduce) {
+      .scene *, .card, .brand svg, .dashes { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============ Elegant night-road scene ============ -->
+  <div class="scene" aria-hidden="true">
+    <div class="stars"></div>
+    <div class="glow"></div>
+    <div class="core"></div>
+
+    <!-- distant city, with a gap in the middle where the road meets the light -->
+    <svg class="skyline" viewBox="0 0 1600 100" preserveAspectRatio="none">
+      <g fill="#081522">
+        <rect x="0" y="62" width="50" height="38"/><rect x="52" y="48" width="40" height="52"/>
+        <rect x="94" y="70" width="36" height="30"/><rect x="132" y="40" width="44" height="60"/>
+        <rect x="178" y="58" width="34" height="42"/><rect x="214" y="30" width="38" height="70"/>
+        <rect x="254" y="66" width="46" height="34"/><rect x="302" y="52" width="34" height="48"/>
+        <rect x="338" y="72" width="40" height="28"/><rect x="380" y="44" width="42" height="56"/>
+        <rect x="424" y="60" width="36" height="40"/><rect x="462" y="26" width="36" height="74"/>
+        <rect x="500" y="64" width="50" height="36"/><rect x="552" y="50" width="38" height="50"/>
+        <rect x="592" y="70" width="44" height="30"/><rect x="638" y="38" width="40" height="62"/>
+        <rect x="680" y="56" width="36" height="44"/><rect x="718" y="68" width="48" height="32"/>
+        <rect x="850" y="32" width="42" height="68"/><rect x="894" y="58" width="34" height="42"/>
+        <rect x="930" y="72" width="46" height="28"/><rect x="978" y="48" width="38" height="52"/>
+        <rect x="1018" y="64" width="40" height="36"/><rect x="1060" y="36" width="36" height="64"/>
+        <rect x="1098" y="58" width="44" height="42"/><rect x="1144" y="70" width="36" height="30"/>
+        <rect x="1182" y="44" width="44" height="56"/><rect x="1228" y="60" width="38" height="40"/>
+        <rect x="1268" y="28" width="40" height="72"/><rect x="1310" y="66" width="46" height="34"/>
+        <rect x="1358" y="50" width="36" height="50"/><rect x="1396" y="72" width="42" height="28"/>
+        <rect x="1440" y="42" width="40" height="58"/><rect x="1482" y="62" width="38" height="38"/>
+        <rect x="1522" y="54" width="34" height="46"/><rect x="1558" y="68" width="42" height="32"/>
+      </g>
+      <g class="win" fill="#F97316" opacity=".75">
+        <rect x="8" y="70" width="3" height="4"/><rect x="20" y="80" width="3" height="4"/>
+        <rect x="62" y="58" width="3" height="4"/><rect x="76" y="74" width="3" height="4"/>
+        <rect x="142" y="52" width="3" height="4"/><rect x="156" y="66" width="3" height="4"/>
+        <rect x="188" y="66" width="3" height="4"/><rect x="224" y="42" width="3" height="4"/>
+        <rect x="236" y="60" width="3" height="4"/><rect x="262" y="76" width="3" height="4"/>
+        <rect x="312" y="60" width="3" height="4"/><rect x="390" y="56" width="3" height="4"/>
+        <rect x="404" y="72" width="3" height="4"/><rect x="470" y="40" width="3" height="4"/>
+        <rect x="484" y="60" width="3" height="4"/><rect x="520" y="72" width="3" height="4"/>
+        <rect x="560" y="60" width="3" height="4"/><rect x="646" y="50" width="3" height="4"/>
+        <rect x="660" y="70" width="3" height="4"/><rect x="690" y="64" width="3" height="4"/>
+        <rect x="724" y="76" width="3" height="4"/><rect x="858" y="44" width="3" height="4"/>
+        <rect x="870" y="60" width="3" height="4"/><rect x="1068" y="48" width="3" height="4"/>
+        <rect x="1080" y="68" width="3" height="4"/><rect x="1190" y="56" width="3" height="4"/>
+        <rect x="1276" y="40" width="3" height="4"/><rect x="1290" y="58" width="3" height="4"/>
+        <rect x="1370" y="60" width="3" height="4"/><rect x="1450" y="54" width="3" height="4"/>
+      </g>
+    </svg>
+    <div class="hline"></div>
+
+    <!-- the road -->
+    <div class="stage">
+      <div class="floor">
+        <div class="asphalt"></div>
+        <i class="edge" style="--x:-445px"></i>
+        <i class="edge" style="--x:445px"></i>
+        <i class="dash w" style="--x:-225px"></i>
+        <i class="dash w" style="--x:225px"></i>
+        <i class="dash"></i>
+        <i class="scan"></i>
+
+        <!-- traffic going away (left lanes) -->
+        <i class="trail away" style="--x:-337px; --d:6.5s; --t:-1s"></i>
+        <i class="trail away" style="--x:-337px; --d:6.5s; --t:-4.5s"></i>
+        <i class="trail away" style="--x:-112px; --d:8s;   --t:-2s"></i>
+        <i class="trail away" style="--x:-112px; --d:8s;   --t:-6s"></i>
+        <!-- oncoming traffic (right lanes) -->
+        <i class="trail toward" style="--x:112px; --d:5.5s; --t:-3s"></i>
+        <i class="trail toward" style="--x:112px; --d:5.5s; --t:-0.5s"></i>
+        <i class="trail toward" style="--x:337px; --d:7s;   --t:-5s"></i>
+        <i class="trail toward" style="--x:337px; --d:7s;   --t:-1.5s"></i>
+      </div>
+    </div>
+
+    <!-- radar rings -->
+    <div class="ring r1"></div>
+    <div class="ring r2"></div>
+
+    <!-- floating light particles -->
+    <i class="bk" style="--l:6%;  --s:6px;  --d:16s; --t:-2s;  --c:#F97316"></i>
+    <i class="bk" style="--l:14%; --s:9px;  --d:20s; --t:-9s;  --c:#FFFFFF"></i>
+    <i class="bk" style="--l:22%; --s:5px;  --d:14s; --t:-5s;  --c:#FDBA74"></i>
+    <i class="bk" style="--l:31%; --s:8px;  --d:22s; --t:-14s; --c:#F97316"></i>
+    <i class="bk" style="--l:40%; --s:5px;  --d:17s; --t:-7s;  --c:#FFFFFF"></i>
+    <i class="bk" style="--l:49%; --s:10px; --d:24s; --t:-3s;  --c:#FDBA74"></i>
+    <i class="bk" style="--l:58%; --s:6px;  --d:15s; --t:-11s; --c:#F97316"></i>
+    <i class="bk" style="--l:66%; --s:8px;  --d:21s; --t:-6s;  --c:#FFFFFF"></i>
+    <i class="bk" style="--l:74%; --s:5px;  --d:18s; --t:-1s;  --c:#FDBA74"></i>
+    <i class="bk" style="--l:82%; --s:9px;  --d:23s; --t:-12s; --c:#F97316"></i>
+    <i class="bk" style="--l:90%; --s:6px;  --d:16s; --t:-8s;  --c:#FFFFFF"></i>
+    <i class="bk" style="--l:96%; --s:7px;  --d:19s; --t:-4s;  --c:#FDBA74"></i>
+
+    <!-- glass chips -->
+    <div class="chip c1"><i></i>AI pothole detection</div>
+    <div class="chip c2"><i></i>Smart repair priority</div>
+    <div class="chip c3"><i></i>Live road map</div>
+  </div>
+
+  <!-- ============ Login card ============ -->
+  <div class="card">
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="30" fill="#F97316"/>
+        <path d="M22 54 L28 10 H36 L42 54 Z" fill="#102A43"/>
+        <path class="dashes" d="M32 12 V54" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="7 6" fill="none"/>
+      </svg>
+      <h2>RoadGuard AI</h2>
+      <p>Report potholes. Get roads repaired.</p>
+    </div>
+
+    <div class="body-wrap">
+      <!-- Login -->
+      <form id="loginForm">
+        <input id="u" autocomplete="username" placeholder="Username or email" required />
+        <input id="p" type="password" autocomplete="current-password" placeholder="Password" required />
+        <!-- CHANGED -->
+        <label class="showpw"><input type="checkbox" data-show="p"> Show password</label>
+        <button type="submit" id="loginBtn">Login</button>
+        <button type="button" class="alt" id="toRegister">Register as new user</button>
+        <a class="link" id="toForgot">Forgot password?</a>
+      </form>
+
+      <!-- Register: step 1 (details) -->
+      <form id="regForm" hidden>
+        <input id="ru" autocomplete="username" placeholder="Choose a username" required />
+        <div class="fhint" id="uhint"></div>
+        <input id="re" type="email" autocomplete="email" placeholder="Your email" required />
+        <input id="rp" type="password" autocomplete="new-password" placeholder="Choose a password" required />
+        <!-- CHANGED -->
+        <label class="showpw"><input type="checkbox" data-show="rp"> Show password</label>
+        <div class="hint">We will send a 6-digit code to this email to confirm it is yours.</div>
+        <button type="submit" id="regBtn">Send verification code</button>
+        <a class="link" data-back>Back to login</a>
+      </form>
+
+      <!-- Register: step 2 (code) -->
+      <form id="regCodeForm" hidden>
+        <div class="hint" id="regHint"></div>
+        <input id="rcode" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" required />
+        <button type="submit" id="regVerifyBtn">Verify and create account</button>
+        <button type="button" class="alt" id="regResendBtn" disabled>Resend code</button>
+        <a class="link" id="regEdit">Change my details</a>
+      </form>
+
+      <!-- Forgot password: step 1 -->
+      <form id="forgotForm" hidden>
+        <div class="hint">Enter your username or the email you registered with. We will send a 6-digit code to your registered email.</div>
+        <input id="fi" placeholder="Username or email" required />
+        <button type="submit" id="forgotBtn">Send code</button>
+        <a class="link" data-back>Back to login</a>
+      </form>
+
+      <!-- Forgot password: step 2 -->
+      <form id="resetForm" hidden>
+        <div class="hint" id="resetHint"></div>
+        <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" required />
+        <input id="np" type="password" autocomplete="new-password" placeholder="New password" required />
+        <!-- CHANGED -->
+        <label class="showpw"><input type="checkbox" data-show="np"> Show password</label>
+        <button type="submit" id="resetBtn">Reset password</button>
+        <button type="button" class="alt" id="resendBtn" disabled>Resend code</button>
+        <a class="link" data-back>Back to login</a>
+      </form>
+
+      <div id="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const msg = $("msg");
+    const forms = ["loginForm", "regForm", "regCodeForm", "forgotForm", "resetForm"];
+    let identifier = "";      // used by forgot password
+    let regData = null;       // used by registration
+    let timer = null;
+
+    // CHANGED: every password is hidden again whenever the person switches screens
+    function show(name, text, ok) {
+      forms.forEach(f => $(f).hidden = f !== name);
+      document.querySelectorAll("[data-show]").forEach(cb => {
+        cb.checked = false;
+        $(cb.dataset.show).type = "password";
+      });
+      setMsg(text || "", ok);
+    }
+
+    // CHANGED: "Show password" checkboxes
+    document.querySelectorAll("[data-show]").forEach(cb =>
+      cb.addEventListener("change", () => {
+        $(cb.dataset.show).type = cb.checked ? "text" : "password";
+      })
+    );
+
+    function setMsg(text, ok) {
+      msg.textContent = text;
+      msg.className = ok ? "ok" : "";
+    }
+
+    async function post(url, fields) {
+      const body = new FormData();
+      for (const k in fields) body.append(k, fields[k]);
+      const r = await fetch(url, { method: "POST", body });
+      let d = {};
+      try { d = await r.json(); } catch (e) {}
+      return { ok: r.ok, data: d };
+    }
+
+    // run a request with the button disabled so double clicks do nothing
+    async function run(btn, fn) {
+      btn.disabled = true;
+      setMsg("");
+      try { await fn(); }
+      catch (e) { setMsg("Could not reach the server."); }
+      finally { if (!btn.dataset.locked) btn.disabled = false; }
+    }
+
+    function goHome(d) {
+      location.href = d.role === "admin" ? "/dashboard/" : "/dashboard/user.html";
+    }
+
+    // "Resend code" button that waits 60 seconds
+    function startCountdown(btn) {
+      let left = 60;
+      btn.dataset.locked = "1";
+      btn.disabled = true;
+      btn.textContent = "Resend code in " + left + "s";
+      clearInterval(timer);
+      timer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(timer);
+          delete btn.dataset.locked;
+          btn.disabled = false;
+          btn.textContent = "Resend code";
+        } else {
+          btn.textContent = "Resend code in " + left + "s";
+        }
+      }, 1000);
+    }
+
+    function stopCountdown() {
+      clearInterval(timer);
+      ["regResendBtn", "resendBtn"].forEach(id => {
+        delete $(id).dataset.locked;
+        $(id).disabled = true;
+        $(id).textContent = "Resend code";
+      });
+    }
+
+    // digits only in the code boxes
+    ["rcode", "code"].forEach(id =>
+      $(id).addEventListener("input", ev => {
+        ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 6);
+      })
+    );
+
+    // ----- login -----
+    $("loginForm").addEventListener("submit", ev => {
+      ev.preventDefault();
+      run($("loginBtn"), async () => {
+        const res = await post("/auth/login", { username: $("u").value.trim(), password: $("p").value });
+        if (!res.ok) { setMsg(res.data.detail || "Something went wrong"); return; }
+        goHome(res.data);
+      });
+    });
+
+    // ----- register: live username check -----
+    let nameOk = null;          // true = free, false = taken or too short, null = not known yet
+    let nameTimer = null;
+    let nameSeq = 0;            // lets us ignore answers that arrive late
+
+    function setNameHint(text, kind) {
+      $("uhint").textContent = text || "";
+      $("uhint").className = "fhint" + (kind ? " " + kind : "");
+      $("ru").classList.toggle("bad", kind === "bad");
+      $("ru").classList.toggle("good", kind === "good");
+    }
+
+    $("ru").addEventListener("input", () => {
+      clearTimeout(nameTimer);
+      const seq = ++nameSeq;
+      const v = $("ru").value.trim();
+      nameOk = null;
+      if (!v) { setNameHint(""); return; }
+      if (v.length < 3) { nameOk = false; setNameHint("Username needs at least 3 characters", "bad"); return; }
+      setNameHint("Checking...");
+      nameTimer = setTimeout(async () => {
+        try {
+          const r = await fetch("/auth/check-username?username=" + encodeURIComponent(v));
+          const d = await r.json();
+          if (seq !== nameSeq) return;                 // the person kept typing, ignore this answer
+          if (d.available) { nameOk = true; setNameHint("\u2713 Username available", "good"); }
+          else { nameOk = false; setNameHint("\u2715 " + (d.reason || "Name already taken"), "bad"); }
+        } catch (e) {
+          if (seq === nameSeq) { nameOk = null; setNameHint(""); }
+        }
+      }, 450);
+    });
+
+    // ----- register -----
+    $("toRegister").addEventListener("click", () => show("regForm"));
+
+    async function sendSignupCode(btn) {
+      await run(btn, async () => {
+        const res = await post("/auth/register-send-code", regData);
+        if (!res.ok) {
+          const detail = res.data.detail || "Something went wrong";
+          setMsg(detail);
+          if (/name already taken/i.test(detail)) {      // the server says this name is not free
+            nameOk = false;
+            setNameHint("\u2715 Name already taken", "bad");
+            $("ru").focus();
+          }
+          return;
+        }
+        $("regHint").textContent =
+          "We sent a 6-digit code to " + regData.email + ". Enter it to finish creating your account. It works for 10 minutes.";
+        $("rcode").value = "";
+        show("regCodeForm");
+        startCountdown($("regResendBtn"));
+        $("rcode").focus();
+      });
+    }
+
+    $("regForm").addEventListener("submit", ev => {
+      ev.preventDefault();
+      if (nameOk === false) {                            // already known to be taken or too short
+        setMsg("Please choose a different username.");
+        $("ru").focus();
+        return;
+      }
+      regData = {
+        username: $("ru").value.trim(),
+        email: $("re").value.trim(),
+        password: $("rp").value
+      };
+      sendSignupCode($("regBtn"));
+    });
+
+    $("regResendBtn").addEventListener("click", () => sendSignupCode($("regResendBtn")));
+
+    $("regCodeForm").addEventListener("submit", ev => {
+      ev.preventDefault();
+      run($("regVerifyBtn"), async () => {
+        const res = await post("/auth/register", { ...regData, code: $("rcode").value });
+        if (!res.ok) {
+          const detail = res.data.detail || "Something went wrong";
+          if (/name already taken/i.test(detail)) {      // taken by someone else while the code was being typed
+            stopCountdown();
+            nameOk = false;
+            show("regForm", detail);
+            setNameHint("\u2715 Name already taken", "bad");
+            $("ru").focus();
+            return;
+          }
+          setMsg(detail);
+          return;
+        }
+        stopCountdown();
+        goHome(res.data);
+      });
+    });
+
+    $("regEdit").addEventListener("click", () => { stopCountdown(); show("regForm"); });
+
+    // ----- forgot password -----
+    $("toForgot").addEventListener("click", () => {
+      $("fi").value = $("u").value.trim();      // reuse what they already typed
+      show("forgotForm");
+    });
+
+    async function sendResetCode(btn) {
+      await run(btn, async () => {
+        const res = await post("/auth/forgot", { identifier });
+        if (!res.ok) { setMsg(res.data.detail || "Something went wrong"); return; }
+
+        // the server sends back the registered email (partly hidden), for example h****h@gmail.com
+        $("resetHint").textContent =
+          "If an account matches, a 6-digit code was sent to its registered email. Check the inbox (and spam folder), then enter the code below. It works for 10 minutes.";
+
+        $("code").value = "";
+        $("np").value = "";
+        show("resetForm");
+        startCountdown($("resendBtn"));
+        $("code").focus();
+      });
+    }
+
+    $("forgotForm").addEventListener("submit", ev => {
+      ev.preventDefault();
+      identifier = $("fi").value.trim();
+      sendResetCode($("forgotBtn"));
+    });
+    $("resendBtn").addEventListener("click", () => sendResetCode($("resendBtn")));
+
+    $("resetForm").addEventListener("submit", ev => {
+      ev.preventDefault();
+      run($("resetBtn"), async () => {
+        const res = await post("/auth/reset-password", {
+          identifier, code: $("code").value, new_password: $("np").value
+        });
+        if (!res.ok) { setMsg(res.data.detail || "Something went wrong"); return; }
+        stopCountdown();
+        $("u").value = /@/.test(identifier) ? "" : identifier;
+        $("p").value = "";
+        show("loginForm", "Password changed. Please log in with your new password.", true);
+      });
+    });
+
+    // ----- back links -----
+    document.querySelectorAll("[data-back]").forEach(a =>
+      a.addEventListener("click", () => { stopCountdown(); show("loginForm"); })
+    );
+  </script>
+</body>
+</html>

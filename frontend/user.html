@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#102A43" />
+  <title>RoadGuard AI - Report a pothole</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --navy: #102A43; --navy-dark: #0B1F33; --navy-soft: #1B3B5A;
+      --orange: #F97316; --orange-dark: #EA580C; --orange-soft: #FFF1E6;
+      --white: #FFFFFF; --gray: #F3F6F8; --gray-line: #D9E2EC; --navy-tint: #E3EAF1;
+      --ink: #102A43; --muted: #627D98;
+      --ok: #1B7F4B; --err: #C0392B;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: var(--ink);
+      background: var(--gray); min-height: 100vh;
+    }
+
+    /* ---------- header ---------- */
+    header {
+      background: linear-gradient(100deg, var(--navy-dark) 0%, var(--navy) 50%, var(--navy-soft) 100%);
+      color: var(--white); padding: 10px 22px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+      border-bottom: 3px solid var(--orange); box-shadow: 0 4px 14px rgba(16, 42, 67, .35);
+      position: relative; z-index: 1100;
+    }
+    .brand { font-size: 20px; font-weight: 800; letter-spacing: .3px; display: flex; align-items: center; gap: 10px; }
+    .brand::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 4px rgba(249, 115, 22, .25); }
+    header .right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .hbtn {
+      padding: 7px 15px; cursor: pointer; color: var(--white); background: rgba(255, 255, 255, .10);
+      border: 1px solid rgba(255, 255, 255, .45); border-radius: 20px; font-size: 13px; font-weight: 600;
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    .hbtn:hover { background: var(--orange); color: var(--navy); border-color: var(--orange); }
+
+    /* ---------- account circle and menu ---------- */
+    .acct { position: relative; flex: 0 0 auto; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; border: 2px solid #fff; padding: 0; cursor: pointer;
+      background: linear-gradient(135deg, var(--orange), var(--orange-dark)); color: var(--navy);
+      font-size: 17px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .35); transition: transform .12s, box-shadow .12s;
+    }
+    .avatar:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(249, 115, 22, .30); }
+    .avatar.big { width: 64px; height: 64px; font-size: 28px; cursor: default; margin: 0 auto 8px; }
+    .avatar.big:hover { transform: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+    .acct-menu {
+      position: absolute; top: calc(100% + 12px); right: 0; width: 310px; max-width: calc(100vw - 24px);
+      background: #fff; color: var(--ink); border-radius: 16px; border-top: 4px solid var(--orange);
+      box-shadow: 0 18px 44px rgba(16, 42, 67, .45); overflow: hidden; z-index: 1200;
+    }
+    .acct-top { text-align: center; padding: 18px 16px 14px; background: var(--gray); }
+    .acct-name { font-weight: 800; font-size: 17px; color: var(--navy); word-break: break-word; }
+    .acct-role {
+      display: inline-block; margin-top: 8px; font-size: 11.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase;
+      padding: 3px 10px; border-radius: 999px; background: var(--orange-soft); border: 1px solid var(--orange); color: #9A3412;
+    }
+    .acct-rows { padding: 6px 16px; }
+    .acct-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--gray-line); font-size: 13px; }
+    .acct-rows div:last-child { border-bottom: 0; }
+    .acct-rows span { color: var(--muted); flex: 0 0 auto; }
+    .acct-rows b { color: var(--navy); text-align: right; word-break: break-all; }
+    .acct-btns { padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .acct-btns button {
+      padding: 10px; border-radius: 10px; border: 1.5px solid var(--navy); background: transparent; color: var(--navy);
+      font-weight: 700; cursor: pointer; font-size: 14px;
+    }
+    .acct-btns button:hover { background: var(--gray); }
+    .acct-btns button.primary { background: var(--orange); border-color: var(--orange); }
+    .acct-btns button.primary:hover { background: var(--orange-dark); border-color: var(--orange-dark); }
+
+    main {
+      max-width: 800px; margin: 26px auto; background: var(--white); padding: 26px 28px 30px;
+      border-radius: 18px; border-top: 5px solid var(--orange); box-shadow: 0 16px 40px rgba(16, 42, 67, .14);
+      width: calc(100% - 24px);
+    }
+    h3 { margin: 0 0 8px; color: var(--navy); font-size: 23px; font-weight: 800; }
+    h3.sub { font-size: 19px; border-bottom: 2px solid var(--gray-line); padding-bottom: 8px; }
+    h3.sub::before { content: ""; display: inline-block; width: 6px; height: 18px; border-radius: 3px; background: var(--orange); margin-right: 9px; vertical-align: -3px; }
+    label { display: block; font-size: 13px; font-weight: 700; margin-top: 16px; color: var(--navy); }
+    .note { font-size: 12px; color: var(--muted); font-weight: normal; }
+
+    input[type=text], input[type=file] {
+      width: 100%; padding: 11px; margin-top: 6px; background: var(--gray); color: var(--ink);
+      border: 1.5px solid var(--gray-line); border-radius: 10px; outline: none; font-size: 14px;
+      transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    input[type=text]:focus { border-color: var(--orange); background: var(--white); box-shadow: 0 0 0 4px rgba(249, 115, 22, .20); }
+    input[type=file]::file-selector-button {
+      background: var(--navy); color: var(--white); border: 0; border-radius: 8px; padding: 7px 14px; margin-right: 12px; cursor: pointer; font-weight: 600;
+    }
+    input[type=file]::file-selector-button:hover { background: var(--orange); color: var(--navy); }
+    input.auto { background: var(--orange-soft); border-color: var(--orange); }
+    .two { display: flex; gap: 10px; }
+    .two > div { flex: 1; }
+    #locnote { font-size: 13px; margin-top: 8px; color: var(--muted); min-height: 16px; }
+    #locnote.ok { color: var(--ok); font-weight: 600; }
+
+    #submit {
+      margin-top: 20px; padding: 12px 28px; cursor: pointer; background: var(--orange); color: var(--navy);
+      border: 0; border-radius: 26px; font-size: 15px; font-weight: 800; letter-spacing: .4px;
+      box-shadow: 0 6px 16px rgba(249, 115, 22, .40); transition: background .15s, transform .08s, box-shadow .15s;
+    }
+    #submit:hover { background: var(--orange-dark); transform: translateY(-1px); box-shadow: 0 10px 20px rgba(249, 115, 22, .50); }
+    #submit:active { transform: translateY(0); }
+    #submit:disabled { opacity: .55; cursor: default; transform: none; box-shadow: none; }
+
+    /* CHANGED: bigger preview that can be clicked to open full size */
+    #preview { display: none; max-width: 320px; width: 100%; margin-top: 14px; border-radius: 12px; border: 3px solid var(--orange-soft); box-shadow: 0 6px 16px rgba(16, 42, 67, .25); cursor: zoom-in; }
+    /* CHANGED: "View full photo" link */
+    #viewLink {
+      display: none; margin-top: 8px; padding: 0; border: 0; background: none; cursor: pointer;
+      color: var(--navy); font-weight: 700; font-size: 13px;
+      text-decoration: underline; text-decoration-color: var(--orange); text-underline-offset: 3px;
+    }
+    #viewLink:hover { color: var(--orange-dark); }
+
+    /* CHANGED: full size photo viewer */
+    #photoModal {
+      position: fixed; inset: 0; z-index: 3000; background: rgba(11, 31, 51, .88); cursor: zoom-out;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px;
+    }
+    #photoModal img { max-width: 100%; max-height: calc(100vh - 80px); border-radius: 12px; border: 3px solid #fff; box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+    #photoModal span { color: #fff; font-size: 13px; }
+
+    #result { margin-top: 14px; font-weight: bold; font-size: 14px; line-height: 1.5; }
+    #result.ok { color: var(--ok); }
+    #result.err { color: var(--err); }
+
+    /* complaint number pill */
+    .cno {
+      display: inline-block; font-family: Consolas, "Courier New", monospace; font-weight: 700; font-size: 13px;
+      color: var(--navy); background: var(--orange-soft); border: 1px solid var(--orange);
+      padding: 2px 9px; border-radius: 8px; white-space: nowrap;
+    }
+
+    #mine { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 8px; background: var(--white); border-radius: 10px; overflow: hidden; }
+    th { background: var(--navy); color: var(--white); text-align: left; padding: 9px 10px; font-size: 12.5px; letter-spacing: .4px; white-space: nowrap; }
+    td { padding: 8px 10px; border-bottom: 1px solid var(--gray-line); }
+    tr:hover td { background: var(--orange-soft); }
+
+    /* Assistant panel */
+    #chat {
+      position: fixed; right: 18px; bottom: 18px; width: 355px; max-width: 92vw; z-index: 1000; background: var(--white);
+      border-radius: 16px; box-shadow: 0 14px 40px rgba(16, 42, 67, .45); display: none; overflow: hidden;
+    }
+    #chat .title {
+      font-weight: bold; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center;
+      background: var(--navy); color: var(--white); border-bottom: 3px solid var(--orange);
+    }
+    #chat .title button { border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--white); }
+    #chat .title button:hover { color: var(--orange); }
+    #chatlog { height: 250px; overflow-y: auto; font-size: 13px; line-height: 1.45; padding: 8px 10px; background: var(--gray); }
+    #chatlog p { margin: 6px 0; padding: 7px 10px; border-radius: 10px; background: var(--white); border-left: 3px solid var(--orange); box-shadow: 0 1px 3px rgba(16, 42, 67, .10); }
+    #chatlog ol { margin: 4px 0; padding-left: 18px; }
+    #chatlog a { color: var(--navy); font-weight: 700; text-decoration-color: var(--orange); }
+    #chatlog table { font-size: 12px; }
+    #chips { padding: 9px 10px 0; display: flex; flex-wrap: wrap; gap: 6px; background: var(--white); }
+    #chips button {
+      padding: 4px 11px; font-size: 12px; cursor: pointer; border: 1.5px solid var(--navy); color: var(--navy);
+      background: transparent; border-radius: 14px; font-weight: 600; transition: background .15s, color .15s, border-color .15s;
+    }
+    #chips button:hover { background: var(--orange); border-color: var(--orange); color: var(--navy); }
+    #chatbar { display: flex; gap: 6px; padding: 9px 10px 11px; background: var(--white); }
+    #q { flex: 1; padding: 9px 11px; border: 1.5px solid var(--gray-line); border-radius: 10px; background: var(--gray); outline: none; }
+    #q:focus { border-color: var(--orange); background: var(--white); box-shadow: 0 0 0 3px rgba(249, 115, 22, .20); }
+    #chatbar button { padding: 8px 15px; cursor: pointer; background: var(--orange); color: var(--navy); border: 0; border-radius: 10px; font-weight: 700; }
+    #chatbar button:hover { background: var(--orange-dark); }
+
+    /* ---------- change password pop-up ---------- */
+    .modal {
+      position: fixed; inset: 0; z-index: 2000; background: rgba(11, 31, 51, .62);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .dialog {
+      width: 400px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: #fff; color: var(--ink);
+      border-radius: 18px; border-top: 5px solid var(--orange); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); padding: 20px 22px 22px;
+    }
+    .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .dlg-head b { font-size: 19px; color: var(--navy); }
+    .dlg-head .x { border: 0; background: none; font-size: 26px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; }
+    .dlg-head .x:hover { color: var(--orange-dark); }
+    .tabs { display: flex; gap: 6px; background: var(--gray); padding: 4px; border-radius: 12px; margin-bottom: 6px; }
+    .tab { flex: 1; padding: 8px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--navy); font-weight: 700; font-size: 13px; cursor: pointer; }
+    .tab.on { background: var(--navy); color: #fff; }
+    .dialog label.f { display: block; font-size: 12.5px; font-weight: 700; margin: 12px 0 4px; color: var(--navy); }
+    .dialog input.in {
+      display: block; width: 100%; margin: 0; padding: 10px 11px; border: 1.5px solid var(--gray-line); border-radius: 10px;
+      background: var(--gray); color: var(--ink); outline: none; font-size: 14px;
+    }
+    .dialog input.in:focus { border-color: var(--orange); background: #fff; box-shadow: 0 0 0 3px rgba(249, 115, 22, .20); }
+    .dialog input.code { letter-spacing: 8px; text-align: center; font-size: 20px; font-weight: 800; margin-top: 10px; }
+    .dialog .btn {
+      display: block; width: 100%; margin-top: 14px; padding: 11px; border: 0; border-radius: 11px; background: var(--orange);
+      color: var(--navy); font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 6px 14px rgba(249, 115, 22, .35);
+    }
+    .dialog .btn:hover { background: var(--orange-dark); }
+    .dialog .btn.alt { background: transparent; border: 1.5px solid var(--navy); box-shadow: none; }
+    .dialog .btn.alt:hover { background: var(--gray); }
+    .dialog .btn:disabled { opacity: .55; cursor: default; }
+    .dhint { font-size: 13px; line-height: 1.5; background: var(--orange-soft); border-left: 4px solid var(--orange); padding: 9px 11px; border-radius: 8px; margin: 10px 0 0; color: var(--navy); }
+    .linkbtn {
+      display: block; width: 100%; margin-top: 12px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer;
+      color: var(--navy); font-weight: 600; font-size: 13px; text-decoration: underline; text-decoration-color: var(--orange); text-underline-offset: 3px;
+    }
+    .dialog label.showpw { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+    #pwMsg { margin-top: 12px; font-size: 13.5px; text-align: center; color: var(--err); line-height: 1.4; }
+    #pwMsg:not(:empty) { background: #FDECEA; padding: 9px 11px; border-radius: 8px; }
+    #pwMsg.ok { color: var(--ok); }
+    #pwMsg.ok:not(:empty) { background: #E6F6EC; }
+
+    @media (max-width: 520px) {
+      main { padding: 18px 16px 22px; margin: 14px auto; }
+      .two { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">RoadGuard AI</span>
+    <div class="right">
+      <a class="hbtn" href="/dashboard/guide.html" style="text-decoration:none">How to use</a>
+      <button class="hbtn" onclick="toggleChat()">Assistant</button>
+
+      <!-- account circle (top right corner) -->
+      <div class="acct" id="acct">
+        <button id="avatar" class="avatar" title="Account" aria-haspopup="true" aria-expanded="false" onclick="toggleAcct(event)">?</button>
+        <div id="acctMenu" class="acct-menu" hidden>
+          <div class="acct-top">
+            <div class="avatar big" id="avatarBig">?</div>
+            <div class="acct-name" id="acctName">...</div>
+            <span class="acct-role" id="acctRole">...</span>
+          </div>
+          <div class="acct-rows">
+            <div><span>Username</span><b id="acctUser">-</b></div>
+            <div><span>Email</span><b id="acctEmail">-</b></div>
+          </div>
+          <div class="acct-btns">
+            <button class="primary" onclick="openPw()">Change password</button>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <h3>Report a pothole</h3>
+
+    <label for="file">1. Photo of the pothole</label>
+    <input type="file" id="file" accept="image/*" onchange="showPreview()" />
+    <img id="preview" alt="Selected photo" title="Click to view the full photo" />
+    <!-- CHANGED -->
+    <button type="button" id="viewLink" onclick="openPhoto()">View full photo</button>
+
+    <label for="area">2. Location <span class="note">(any one is enough: a photo with GPS, location text printed on the photo, an area name, or latitude and longitude)</span></label>
+    <input type="text" id="area" placeholder="Area name, for example Kalavasal (optional)" />
+    <div class="two" style="margin-top:8px">
+      <div><input type="text" id="lat" placeholder="Latitude (optional)" /></div>
+      <div><input type="text" id="lon" placeholder="Longitude (optional)" /></div>
+    </div>
+    <div id="locnote"></div>
+
+    <button id="submit" onclick="upload()">Submit report</button>
+    <div id="result"></div>
+
+    <h3 class="sub" style="margin-top:28px">My uploads</h3>
+    <div id="mine"></div>
+  </main>
+
+  <!-- Assistant (separate chat box) -->
+  <div id="chat">
+    <div class="title"><span>RoadGuard Assistant</span><button onclick="toggleChat()" title="Close">&times;</button></div>
+    <div id="chatlog"></div>
+    <div id="chips"></div>
+    <div id="chatbar">
+      <input id="q" type="text" placeholder="Ask a question" onkeydown="if(event.key==='Enter') askBox()" />
+      <button onclick="askBox()">Ask</button>
+    </div>
+  </div>
+
+  <!-- change password pop-up -->
+  <div id="pwModal" class="modal" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+      <div class="dlg-head"><b id="pwTitle">Change password</b><button class="x" onclick="closePw()" title="Close">&times;</button></div>
+
+      <div class="tabs">
+        <button type="button" id="tabOld" class="tab on" onclick="pwTab('old')">Use current password</button>
+        <button type="button" id="tabCode" class="tab" onclick="pwTab('code')">Email me a code</button>
+      </div>
+
+      <!-- way 1: current password -->
+      <form id="pwOld">
+        <label class="f" for="pwCur">Current password</label>
+        <input class="in" type="password" id="pwCur" autocomplete="current-password" required />
+        <label class="f" for="pwNew1">New password <span style="font-weight:400;color:#627D98">(4+ characters)</span></label>
+        <input class="in" type="password" id="pwNew1" autocomplete="new-password" required />
+        <label class="f" for="pwNew2">Confirm new password</label>
+        <input class="in" type="password" id="pwNew2" autocomplete="new-password" required />
+        <button type="submit" class="btn" id="pwOldBtn">Change password</button>
+      </form>
+
+      <!-- way 2: code by email -->
+      <div id="pwCodeBox" hidden>
+        <div id="pwStep1">
+          <div class="dhint" id="pwMailHint"></div>
+          <button type="button" class="btn" id="pwSendBtn">Send code</button>
+          <button type="button" class="linkbtn" id="pwHave">I already have a code</button>
+        </div>
+        <form id="pwStep2" hidden>
+          <div class="dhint" id="pwSentHint"></div>
+          <input class="in code" id="pwCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" required />
+          <label class="f" for="pwCNew1">New password <span style="font-weight:400;color:#627D98">(4+ characters)</span></label>
+          <input class="in" type="password" id="pwCNew1" autocomplete="new-password" required />
+          <label class="f" for="pwCNew2">Confirm new password</label>
+          <input class="in" type="password" id="pwCNew2" autocomplete="new-password" required />
+          <button type="submit" class="btn" id="pwCodeBtn">Change password</button>
+          <button type="button" class="btn alt" id="pwResend" disabled>Resend code</button>
+        </form>
+      </div>
+
+      <label class="showpw"><input type="checkbox" id="pwShow" /> Show passwords</label>
+      <div id="pwMsg"></div>
+    </div>
+  </div>
+
+  <!-- CHANGED: full size photo viewer -->
+  <div id="photoModal" hidden onclick="closePhoto()">
+    <img id="photoBig" alt="Selected photo, full size" />
+    <span>Click anywhere or press Esc to close</span>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    // ================= Read location text printed on the photo (OCR) =================
+    let ocrToken = 0;          // changes for every new photo, so old results are ignored
+    let ocrJob = null;         // the reading job of the current photo
+    let workerPromise = null;  // the reading tool is created once and reused
+    let autoFilled = false;    // true when the boxes were filled from the photo
+
+    function getWorker() {
+      if (!workerPromise) workerPromise = Tesseract.createWorker("eng");
+      return workerPromise;
+    }
+
+    function loadImage(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    // part = "bottom" (the strip where location stamps usually are) or "full"
+    function makeCanvas(img, part, invert) {
+      const sw = img.naturalWidth, sh = img.naturalHeight;
+      let sy = 0, ch = sh;
+      if (part === "bottom") { sy = Math.floor(sh * 0.55); ch = sh - sy; }
+      const scale = Math.min(3, Math.max(0.5, 1800 / sw));
+      const c = document.createElement("canvas");
+      c.width = Math.round(sw * scale);
+      c.height = Math.round(ch * scale);
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, sy, sw, ch, 0, 0, c.width, c.height);
+      const data = ctx.getImageData(0, 0, c.width, c.height);
+      const p = data.data;
+      for (let i = 0; i < p.length; i += 4) {
+        let g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+        if (invert) g = 255 - g;
+        p[i] = p[i + 1] = p[i + 2] = g;
+      }
+      ctx.putImageData(data, 0, 0);
+      return c;
+    }
+
+    // Finds coordinates in text such as "Lat 9.967747° Long 78.151341°" or "9.967747, 78.151341"
+    function parseCoords(raw) {
+      const t = raw
+        .replace(/[°º˚]/g, " ")
+        .replace(/(\d),(\d)/g, "$1.$2");
+
+      let lat = null, lon = null;
+
+      const a = t.match(/lat(?:itude)?\.?\s*[:=]?\s*(-?\d{1,2}\.\d{3,})/i);
+      const b = t.match(/l(?:on|ng)(?:g|gitude)?\.?\s*[:=]?\s*(-?\d{1,3}\.\d{3,})/i);
+      if (a && b) { lat = parseFloat(a[1]); lon = parseFloat(b[1]); }
+
+      if (lat === null) {
+        const m = t.match(/(-?\d{1,2}\.\d{4,})\s*([NSns])?\s*[,;\s]\s*(-?\d{1,3}\.\d{4,})\s*([EWew])?/);
+        if (m) {
+          lat = parseFloat(m[1]); lon = parseFloat(m[3]);
+          if (m[2] && m[2].toUpperCase() === "S") lat = -Math.abs(lat);
+          if (m[4] && m[4].toUpperCase() === "W") lon = -Math.abs(lon);
+        }
+      }
+
+      if (lat === null || lon === null || isNaN(lat) || isNaN(lon)) return null;
+      if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+      return { lat, lon };
+    }
+
+    function setNote(text, ok) {
+      const n = $("locnote");
+      n.textContent = text || "";
+      n.className = ok ? "ok" : "";
+    }
+
+    async function readStamp(file) {
+      const token = ++ocrToken;
+      if (typeof Tesseract === "undefined") {
+        setNote("Automatic reading of location text is not available right now (no internet). Type the area name or latitude and longitude.");
+        return;
+      }
+      setNote("Reading the location from the photo ... (the first photo can take about 20 seconds)");
+      try {
+        const img = await loadImage(file);
+        const worker = await getWorker();
+        const passes = [["bottom", false], ["bottom", true], ["full", false]];
+        for (const [part, invert] of passes) {
+          if (token !== ocrToken) return;
+          const { data } = await worker.recognize(makeCanvas(img, part, invert));
+          const found = parseCoords(data.text || "");
+          if (found) {
+            if (token !== ocrToken) return;
+            if (!$("lat").value.trim() && !$("lon").value.trim()) {
+              $("lat").value = found.lat;
+              $("lon").value = found.lon;
+              $("lat").classList.add("auto");
+              $("lon").classList.add("auto");
+              autoFilled = true;
+              setNote("Location read from the photo: " + found.lat + ", " + found.lon + ". Please check the numbers before you submit.", true);
+            } else {
+              setNote("Location text found on the photo (" + found.lat + ", " + found.lon + "), but I kept the numbers you typed.");
+            }
+            return;
+          }
+        }
+        if (token === ocrToken) {
+          setNote("I could not read a location from this photo. If the photo has GPS data it will still be used; otherwise type the area name or latitude and longitude.");
+        }
+      } catch (e) {
+        if (token === ocrToken) {
+          setNote("I could not read the photo text. Type the area name or latitude and longitude.");
+        }
+      }
+    }
+
+    // ================= Upload form =================
+    function clearAutoFill() {
+      if (autoFilled) {
+        $("lat").value = "";
+        $("lon").value = "";
+        autoFilled = false;
+      }
+      $("lat").classList.remove("auto");
+      $("lon").classList.remove("auto");
+    }
+
+    // typing in a box means the person is in control of the numbers
+    ["lat", "lon"].forEach(id => $(id).addEventListener("input", () => {
+      autoFilled = false;
+      $(id).classList.remove("auto");
+    }));
+
+    // CHANGED: also shows the "View full photo" link
+    function showPreview() {
+      const f = $("file").files[0];
+      const img = $("preview");
+      ocrToken++;                 // ignore any older reading
+      clearAutoFill();
+      setNote("");
+      showResult("", "");
+      if (!f) { img.style.display = "none"; $("viewLink").style.display = "none"; ocrJob = null; return; }
+      img.src = URL.createObjectURL(f);
+      img.style.display = "block";
+      $("viewLink").style.display = "inline-block";
+      ocrJob = readStamp(f);
+    }
+
+    // CHANGED: full size photo viewer
+    function openPhoto() {
+      if (!$("file").files[0]) return;
+      $("photoBig").src = $("preview").src;
+      $("photoModal").hidden = false;
+    }
+    function closePhoto() { $("photoModal").hidden = true; }
+    $("preview").addEventListener("click", openPhoto);
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") closePhoto(); });
+
+    function showResult(text, kind) {
+      const r = $("result");
+      r.textContent = text;
+      r.className = kind || "";
+    }
+
+    async function upload() {
+      const f = $("file").files[0];
+      if (!f) { showResult("Please choose a photo first.", "err"); return; }
+
+      // wait for the photo reading to finish, so the boxes are filled
+      if (ocrJob) {
+        showResult("Reading the location from the photo ...", "");
+        await ocrJob;
+      }
+
+      const area = $("area").value.trim();
+      let lat = $("lat").value.trim();
+      let lon = $("lon").value.trim();
+
+      if ((lat && !lon) || (!lat && lon)) {
+        showResult("Type both latitude and longitude, or leave both empty.", "err");
+        return;
+      }
+      if (lat && lon) {
+        const la = parseFloat(lat), lo = parseFloat(lon);
+        if (isNaN(la) || isNaN(lo) || la < -90 || la > 90 || lo < -180 || lo > 180) {
+          showResult("Latitude and longitude must be valid numbers, for example 9.9252 and 78.1198.", "err");
+          return;
+        }
+      }
+
+      const btn = $("submit");
+      btn.disabled = true;
+      showResult("Analysing your photo ...", "");
+
+      try {
+        // only an area name was given: find its coordinates on the map first
+        if (!lat && !lon && area) {
+          try {
+            const g = await (await fetch("/geocode?area=" + encodeURIComponent(area))).json();
+            if (g.found) { lat = String(g.lat); lon = String(g.lon); }
+          } catch (e) {}
+        }
+
+        const body = new FormData();
+        body.append("file", f);
+        if (lat && lon) { body.append("lat", lat); body.append("lon", lon); }
+        body.append("area", area);
+        body.append("use_photo_gps", "true");
+
+        const r = await fetch("/detect", { method: "POST", body });
+        const d = await r.json();
+        if (!r.ok) {
+          const detail = typeof d.detail === "string" ? d.detail : "";
+          if (detail.startsWith("No location")) {
+            showResult("No location found. This photo has no GPS data and I could not read location text from it. Type the area name or latitude and longitude.", "err");
+          } else {
+            showResult(detail || "Upload failed. Please try again.", "err");
+          }
+          return;
+        }
+        if (!d.count) {
+          showResult("No pothole was found in this photo. Please upload a clearer, closer photo.", "err");
+          return;
+        }
+
+        const rows = await loadMine();
+        const latest = rows[0] || { time: "" };
+        const parts = latest.time.split(", ");
+        const no = d.complaint_no || latest.complaint_no || "";
+        showResult("Report saved. Your complaint number is " + no + ". " + d.count + " pothole(s) found. Uploaded on " + latest.time + ".", "ok");
+        botSay("✅ Your complaint number is <span class='cno'>" + esc(no) + "</span>. Uploaded on <b>" + esc(parts[0] || "") +
+               "</b> at <b>" + esc(parts[1] || "") + "</b>. I found <b>" + d.count +
+               "</b> pothole(s). The admin can now see your report.");
+
+        $("file").value = "";
+        $("preview").style.display = "none";
+        $("viewLink").style.display = "none";          // CHANGED
+        ocrJob = null;
+        clearAutoFill();
+        setNote("");
+      } catch (e) {
+        showResult("Could not reach the server. Please try again.", "err");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ================= My uploads =================
+    async function loadMine() {
+      const r = await fetch("/my-reports");
+      if (!r.ok) return [];
+      const rows = await r.json();
+      $("mine").innerHTML = rows.length
+        ? "<table><tr><th>Complaint no.</th><th>Date</th><th>Time</th><th>Location</th><th>Potholes</th><th>Size</th><th>Status</th></tr>" +
+          rows.map(x => {
+            const p = x.time.split(", ");
+            return `<tr><td><span class="cno">${esc(x.complaint_no || "-")}</span></td><td>${esc(p[0] || "")}</td><td>${esc(p[1] || "")}</td>
+              <td>${esc(x.area || (x.lat + ", " + x.lon))}</td><td>${x.potholes}</td><td>${x.size}</td><td>${x.status}</td></tr>`;
+          }).join("") + "</table>"
+        : "You have not uploaded any photos yet.";
+      return rows;
+    }
+
+    // ================= Assistant =================
+    const log = $("chatlog");
+
+    function userSay(text) {
+      log.insertAdjacentHTML("beforeend", "<p><b>You:</b> " + esc(text) + "</p>");
+      log.scrollTop = log.scrollHeight;
+    }
+    function botSay(html) {
+      log.insertAdjacentHTML("beforeend", "<p><b>Assistant:</b> " + html + "</p>");
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function toggleChat() {
+      const c = $("chat");
+      c.style.display = c.style.display === "block" ? "none" : "block";
+      if (c.style.display === "block") $("q").focus();
+    }
+
+    const CHIPS = ["Guide", "How to upload", "What input to give", "Sample upload", "My uploads", "Complaint number", "Change password", "Photo tips"];
+    $("chips").innerHTML = CHIPS.map(c => `<button onclick="ask('${c}')">${c}</button>`).join("");
+
+    function fillSample() {
+      clearAutoFill();
+      $("area").value = "Kalavasal";
+      $("lat").value = "9.9252";
+      $("lon").value = "78.1198";
+      botSay("I filled the form with the sample values. Now choose your own photo and click <b>Submit report</b>. " +
+             "<b>Replace the sample values with your real location</b> before you submit a real report.");
+      return false;
+    }
+
+    async function myUploadsText() {
+      const r = await fetch("/my-reports");
+      if (!r.ok) return "I could not load your uploads right now. Please try again.";
+      const rows = await r.json();
+      if (!rows.length) return "You have not uploaded any photos yet. Use the form on this page to upload your first one.";
+      const shown = rows.slice(0, 5);
+      const table = "<table><tr><th>Complaint no.</th><th>Date</th><th>Time</th><th>Location</th><th>Status</th></tr>" +
+        shown.map(x => {
+          const p = x.time.split(", ");
+          return `<tr><td><span class="cno">${esc(x.complaint_no || "-")}</span></td><td>${esc(p[0] || "")}</td><td>${esc(p[1] || "")}</td><td>${esc(x.area || (x.lat + ", " + x.lon))}</td><td>${x.status}</td></tr>`;
+        }).join("") + "</table>";
+      return "You have uploaded <b>" + rows.length + "</b> photo(s). " +
+             (rows.length > 5 ? "Your latest 5, newest first:" : "Newest first:") + table;
+    }
+
+    async function answer(text) {
+      const t = text.toLowerCase();
+
+      if (/\b(guide|demo|tutorial|new user|first time)\b/.test(t))
+        return "Open the <a href='/dashboard/guide.html'><b>step-by-step guide</b></a> to see every screen with pictures.";
+
+      if (/\b(thanks|thank you|thx)\b/.test(t)) return "You are welcome! Ask me anything else about uploading.";
+
+      if (/(password|passcode)/.test(t))
+        return "<b>Change your password</b><ol>" +
+          "<li>Click your <b>profile circle</b> at the top right.</li>" +
+          "<li>Click <b>Change password</b>.</li>" +
+          "<li>Type your current password and the new one, <b>or</b> open <b>Email me a code</b> and enter the 6-digit code sent to your email.</li></ol>" +
+          "If you cannot log in at all, use <b>Forgot password?</b> on the login page.";
+
+      if (/(complaint|ticket|reference|tracking|track)/.test(t))
+        return "<b>Complaint number</b><br>Every photo you submit gets its own unique complaint number, like <span class='cno'>RG-2026-000012</span>. " +
+          "A new upload always gets a new number, so no two complaints share one. " +
+          "You see it right after you submit, and in the <b>My uploads</b> table. Keep it to follow up on your complaint.<br>" +
+          await myUploadsText();
+
+      if (/(sample|example|demo)/.test(t))
+        return "<b>Sample upload</b><ol>" +
+          "<li>Photo: a clear, daylight photo of one pothole, taken from about 1 to 2 metres away.</li>" +
+          "<li>Area: <i>Kalavasal</i></li>" +
+          "<li>Latitude: <i>9.9252</i> and Longitude: <i>78.1198</i></li>" +
+          "</ol>You only need one location method. " +
+          "<a href='#' onclick='return fillSample()'>Fill the form with these sample values</a>";
+
+      if (/(my (upload|report|photo|image|submission)s?|uploaded|when did i|history|last (upload|report)|status|how many|\b(date|time)\b)/.test(t))
+        return await myUploadsText();
+
+      if (/(latitude|longitude|longtitude|coordinate|gps|geotag|location|find.*(place|area))/.test(t))
+        return "<b>About location</b><ul style='margin:4px 0;padding-left:18px'>" +
+          "<li>You do <b>not</b> have to type latitude and longitude. If your photo has GPS data, I use that exact spot.</li>" +
+          "<li>If the location is <b>printed as text on the photo</b> (for example Lat 9.9677 Long 78.1513), I read it and fill the boxes. Please check the numbers.</li>" +
+          "<li>Otherwise type the <b>Area name</b> (for example Kalavasal), or type latitude and longitude yourself.</li>" +
+          "<li>To get GPS in photos: open the phone Camera, go to its settings and turn on <b>Location tags</b>. WhatsApp and screenshots remove GPS, so upload the original photo.</li>" +
+          "<li>To find coordinates: open Google Maps, press and hold the place, and copy the two numbers shown, like 9.9252 and 78.1198.</li></ul>";
+
+      if (/(input|what.*(give|enter|provide|need|required|type|fill)|which.*(field|detail)|fields?|details?)/.test(t))
+        return "<b>What to give</b><ol>" +
+          "<li><b>Photo</b> of the pothole (required).</li>" +
+          "<li><b>Location</b> (any one): a photo with GPS, location text printed on the photo, the <b>Area name</b>, or <b>Latitude</b> and <b>Longitude</b>.</li>" +
+          "</ol>Then click <b>Submit report</b>. If I cannot find a location, I will tell you.";
+
+      if (/(tip|quality|good photo|best photo|which photo|photo.*(should|take)|angle|distance|blur|clear)/.test(t))
+        return "<b>Photo tips</b><ul style='margin:4px 0;padding-left:18px'>" +
+          "<li>Take the photo in daylight, from about 1 to 2 metres away.</li>" +
+          "<li>Keep the whole pothole in the picture and hold the phone steady.</li>" +
+          "<li>Use the phone Camera app and upload the original photo.</li>" +
+          "<li>One pothole per photo gives the clearest result.</li></ul>";
+
+      if (/(format|file type|jpg|jpeg|png|webp|heic|\bsize\b|\bmb\b)/.test(t))
+        return "Use a normal photo in <b>JPG or PNG</b> format. If your phone saves photos as HEIC and the upload fails, change the camera format to <b>Most Compatible</b> (JPG) in the camera settings.";
+
+      if (/(what happens|after (upload|submit)|priority|admin|repair|who sees)/.test(t))
+        return "Your photo is checked by the AI, then saved with its complaint number, date, time and location. The admin sees it on the map. " +
+          "Places reported by <b>several different users</b> are repaired first, and the rest are ordered by pothole size. " +
+          "You can follow the status (Pending or Repaired) in <b>My uploads</b>.";
+
+      if (/(how|steps|procedure|process|where|guide|upload|submit|report|send)/.test(t))
+        return "<b>How to upload</b><ol>" +
+          "<li>Click <b>Choose File</b> and select a clear photo of the pothole.</li>" +
+          "<li>Check the location: it is read from the photo when possible. Otherwise type the <b>Area name</b>, or <b>Latitude</b> and <b>Longitude</b>.</li>" +
+          "<li>Click <b>Submit report</b>.</li></ol>" +
+          "You get a unique complaint number, shown under the button and in <b>My uploads</b>.";
+
+      if (/\b(hi|hii|hello|hey)\b/.test(t))
+        return "Hello! 👋 I can help you upload photos. Ask me a question or tap one of the buttons below.";
+
+      return "I can help with: how to upload, what input to give, latitude and longitude, a sample upload, photo tips, " +
+             "your complaint number, changing your password, and your uploads with date and time. Tap a button below or type your question.";
+    }
+
+    async function ask(text) {
+      userSay(text);
+      let reply;
+      try { reply = await answer(text); }
+      catch (e) { reply = "Something went wrong. Please try again."; }
+      botSay(reply);
+    }
+
+    function askBox() {
+      const box = $("q");
+      const text = box.value.trim();
+      if (!text) return;
+      box.value = "";
+      ask(text);
+    }
+
+    // ================= Account circle, account details and change password =================
+    let account = null;
+
+    function openAcct(open) {
+      $("acctMenu").hidden = !open;
+      $("avatar").setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function toggleAcct(ev) { ev.stopPropagation(); openAcct($("acctMenu").hidden); }
+    document.addEventListener("click", ev => { if (!$("acct").contains(ev.target)) openAcct(false); });
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") { openAcct(false); if (!$("pwModal").hidden) closePw(); } });
+
+    function fillAccount(u) {
+      account = u;
+      const initial = ((u.username || "?").trim().charAt(0) || "?").toUpperCase();
+      $("avatar").textContent = initial;
+      $("avatarBig").textContent = initial;
+      $("acctName").textContent = u.username;
+      $("acctRole").textContent = u.role === "admin" ? "Administrator" : "Citizen";
+      $("acctUser").textContent = u.username;
+      $("acctEmail").textContent = u.email || "Not set";
+    }
+
+    let pwTimer = null;
+    const PW_BOXES = ["pwCur", "pwNew1", "pwNew2", "pwCNew1", "pwCNew2"];
+
+    function pwMsg(text, ok) {
+      const m = $("pwMsg");
+      m.textContent = text || "";
+      m.className = ok ? "ok" : "";
+    }
+
+    function resetPwForms() {
+      clearInterval(pwTimer);
+      PW_BOXES.concat(["pwCode"]).forEach(id => { $(id).value = ""; });
+      PW_BOXES.forEach(id => { $(id).type = "password"; });
+      $("pwShow").checked = false;
+      $("pwStep1").hidden = false;
+      $("pwStep2").hidden = true;
+      $("pwResend").disabled = true;
+      $("pwResend").textContent = "Resend code";
+      $("pwSendBtn").disabled = !(account && account.email);
+      pwMsg("");
+    }
+
+    function pwTab(which) {
+      const code = which === "code";
+      $("tabOld").classList.toggle("on", !code);
+      $("tabCode").classList.toggle("on", code);
+      $("pwOld").hidden = code;
+      $("pwCodeBox").hidden = !code;
+      pwMsg("");
+      if (code) {
+        const mail = account && account.email;
+        $("pwMailHint").textContent = mail
+          ? "We will email a 6-digit code to " + mail + ". Enter it here to set a new password."
+          : "No email is saved on this account, so a code cannot be sent. Use your current password instead.";
+        if ($("pwStep2").hidden) $("pwSendBtn").disabled = !mail;
+      }
+    }
+
+    function openPw() {
+      openAcct(false);
+      resetPwForms();
+      pwTab("old");
+      $("pwModal").hidden = false;
+      $("pwCur").focus();
+    }
+    function closePw() {
+      $("pwModal").hidden = true;
+      resetPwForms();
+    }
+    $("pwModal").addEventListener("click", ev => { if (ev.target === $("pwModal")) closePw(); });
+
+    $("pwShow").addEventListener("change", ev => {
+      PW_BOXES.forEach(id => { $(id).type = ev.target.checked ? "text" : "password"; });
+    });
+    $("pwCode").addEventListener("input", ev => {
+      ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 6);
+    });
+
+    function startPwCountdown() {
+      let left = 60;
+      const b = $("pwResend");
+      b.disabled = true;
+      b.textContent = "Resend code in " + left + "s";
+      clearInterval(pwTimer);
+      pwTimer = setInterval(() => {
+        left--;
+        if (left <= 0) { clearInterval(pwTimer); b.disabled = false; b.textContent = "Resend code"; }
+        else { b.textContent = "Resend code in " + left + "s"; }
+      }, 1000);
+    }
+
+    // asks the server to email a code
+    async function sendPwCode(fromResend) {
+      const btn = fromResend ? $("pwResend") : $("pwSendBtn");
+      btn.disabled = true;
+      pwMsg("");
+      let ok = false;
+      try {
+        const r = await fetch("/auth/change-password-send-code", { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          ok = true;
+          $("pwSentHint").textContent = "We sent a 6-digit code to " + (d.email || (account && account.email) || "your email") + ". It works for 10 minutes.";
+          $("pwStep1").hidden = true;
+          $("pwStep2").hidden = false;
+          $("pwCode").value = "";
+          $("pwCode").focus();
+          startPwCountdown();
+        } else {
+          pwMsg(typeof d.detail === "string" ? d.detail : "Could not send the code. Please try again.");
+        }
+      } catch (e) {
+        pwMsg("Could not reach the server.");
+      }
+      if (!ok) btn.disabled = false;
+    }
+    $("pwSendBtn").addEventListener("click", () => sendPwCode(false));
+    $("pwResend").addEventListener("click", () => sendPwCode(true));
+    $("pwHave").addEventListener("click", () => {
+      $("pwStep1").hidden = true;
+      $("pwStep2").hidden = false;
+      $("pwSentHint").textContent = "Enter the 6-digit code that was emailed to you.";
+      $("pwResend").disabled = false;
+      $("pwCode").focus();
+    });
+
+    // sends the new password and shows the result
+    async function submitPw(url, fields, btn) {
+      btn.disabled = true;
+      pwMsg("");
+      try {
+        const body = new FormData();
+        for (const k in fields) body.append(k, fields[k]);
+        const r = await fetch(url, { method: "POST", body });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { pwMsg(typeof d.detail === "string" ? d.detail : "Could not change the password."); return; }
+        resetPwForms();
+        pwMsg("Password changed. Use your new password the next time you log in.", true);
+      } catch (e) {
+        pwMsg("Could not reach the server.");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    $("pwOld").addEventListener("submit", ev => {
+      ev.preventDefault();
+      const n1 = $("pwNew1").value, n2 = $("pwNew2").value;
+      if (n1.length < 8) { pwMsg("New password needs 8+ characters."); return; }
+      if (n1 !== n2) { pwMsg("The two new passwords do not match."); return; }
+      submitPw("/auth/change-password", { current_password: $("pwCur").value, new_password: n1 }, $("pwOldBtn"));
+    });
+
+    $("pwStep2").addEventListener("submit", ev => {
+      ev.preventDefault();
+      const n1 = $("pwCNew1").value, n2 = $("pwCNew2").value;
+      if (!/^\d{6}$/.test($("pwCode").value)) { pwMsg("Enter the 6-digit code from the email."); return; }
+      if (n1.length < 4) { pwMsg("New password needs 4+ characters."); return; }
+      if (n1 !== n2) { pwMsg("The two new passwords do not match."); return; }
+      submitPw("/auth/change-password-with-code", { code: $("pwCode").value, new_password: n1 }, $("pwCodeBtn"));
+    });
+
+    // ================= Page start =================
+    async function logout() {
+      await fetch("/auth/logout", { method: "POST" });
+      location.href = "/dashboard/login.html";
+    }
+
+    async function init() {
+      const r = await fetch("/auth/me");
+      if (!r.ok) { location.href = "/dashboard/login.html"; return; }
+      const u = await r.json();
+      if (u.role === "admin") { location.href = "/dashboard/"; return; }
+      fillAccount(u);
+
+      // first visit: point new users to the step-by-step guide
+      try {
+        if (!localStorage.getItem("rgGuideSeen")) {
+          localStorage.setItem("rgGuideSeen", "1");
+          botSay("New here? Open the <a href='/dashboard/guide.html'><b>step-by-step guide</b></a> with pictures of every step.");
+          $("chat").style.display = "block";
+        }
+      } catch (e) {}
+
+      botSay("Hello " + esc(u.username.split("@")[0]) + "! 👋 I can answer your doubts about uploading. Ask me, or tap a button below.");
+      loadMine();
+    }
+
+    init();
+  </script>
+</body>
+</html>

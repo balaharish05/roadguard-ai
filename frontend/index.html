@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#102A43" />
+  <title>RoadGuard AI Dashboard</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <style>
+    :root {
+      --navy: #102A43; --navy-dark: #0B1F33; --navy-soft: #1B3B5A;
+      --orange: #F97316; --orange-dark: #EA580C; --orange-soft: #FFF1E6;
+      --white: #FFFFFF; --gray: #F3F6F8; --gray-line: #D9E2EC; --navy-tint: #E3EAF1;
+      --ink: #102A43; --muted: #627D98;
+      --repaired: #1E3A8A;            /* dark blue used for repaired locations */
+      --sos: #DC2626; --sos-dark: #991B1B; --sos-soft: #FEE2E2;   /* emergency (near a hospital) */
+      --ok: #1B7F4B; --err: #C0392B;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--gray); }
+
+    /* ---------- header ---------- */
+    header {
+      background: linear-gradient(100deg, var(--navy-dark) 0%, var(--navy) 50%, var(--navy-soft) 100%);
+      color: var(--white); padding: 10px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px 18px;
+      border-bottom: 3px solid var(--orange); box-shadow: 0 4px 14px rgba(16, 42, 67, .35);
+      position: relative; z-index: 1100;
+    }
+    .brand { flex: 0 0 auto; font-size: 19px; letter-spacing: .3px; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+    .brand::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 4px rgba(249, 115, 22, .25); }
+    #filters { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .nav-menu { position: relative; }
+    .nav-trigger { min-width: 104px; padding: 9px 16px; cursor: pointer; color: var(--white); background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .42); border-radius: 12px; font-size: 13px; font-weight: 700; transition: background .15s, border-color .15s; }
+    .nav-trigger:hover, .nav-trigger[aria-expanded="true"] { background: rgba(255, 255, 255, .22); border-color: #fff; }
+    .nav-trigger .chevron { margin-left: 7px; opacity: .75; font-size: 10px; }
+    .nav-menu-items { position: absolute; top: calc(100% + 9px); left: 0; z-index: 1250; min-width: 190px; padding: 7px; display: none; flex-direction: column; gap: 4px; background: var(--navy-dark); border: 1px solid rgba(255, 255, 255, .22); border-radius: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, .35); }
+    .nav-menu.open .nav-menu-items { display: flex; }
+    .nav-menu-items button { width: 100%; text-align: left; }
+    .nav-menu-items button {
+      padding: 7px 13px; cursor: pointer; color: var(--white); background: rgba(255, 255, 255, .10);
+      border: 1px solid rgba(255, 255, 255, .45); border-radius: 20px; font-size: 13px; font-weight: 600;
+      transition: background .15s, color .15s, border-color .15s, transform .1s;
+    }
+    .nav-menu-items button:hover { background: var(--orange); color: var(--navy); border-color: var(--orange); transform: translateY(-1px); }
+    /* the repaired-locations view: dark blue while it is switched on, click again to switch it off */
+    .nav-menu-items button.on { background: var(--repaired); border-color: #fff; color: #fff; box-shadow: 0 0 0 3px rgba(30, 58, 138, .45); }
+    .nav-menu-items button.on:hover { background: #172F70; color: #fff; border-color: #fff; }
+    /* emergency button: always red so it stands apart from High / Medium / Low */
+    .nav-menu-items button.sosbtn { background: var(--sos); border-color: #FCA5A5; color: #fff; }
+    .nav-menu-items button.sosbtn:hover { background: #B91C1C; color: #fff; border-color: #fff; }
+    .nav-menu-items button { padding: 8px 11px; border-radius: 8px; }
+
+    /* ---------- account circle and menu ---------- */
+    .acct { position: relative; flex: 0 0 auto; }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; border: 2px solid #fff; padding: 0; cursor: pointer;
+      background: linear-gradient(135deg, var(--orange), var(--orange-dark)); color: var(--navy);
+      font-size: 17px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .35); transition: transform .12s, box-shadow .12s;
+    }
+    .avatar:hover { transform: translateY(-1px); box-shadow: 0 0 0 4px rgba(249, 115, 22, .30); }
+    .avatar.big { width: 64px; height: 64px; font-size: 28px; cursor: default; margin: 0 auto 8px; }
+    .avatar.big:hover { transform: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+    .acct-menu {
+      position: absolute; top: calc(100% + 12px); right: 0; width: 310px; max-width: calc(100vw - 24px);
+      background: #fff; color: var(--ink); border-radius: 16px; border-top: 4px solid var(--orange);
+      box-shadow: 0 18px 44px rgba(16, 42, 67, .45); overflow: hidden; z-index: 1200;
+    }
+    .acct-top { text-align: center; padding: 18px 16px 14px; background: var(--gray); }
+    .acct-name { font-weight: 800; font-size: 17px; color: var(--navy); word-break: break-word; }
+    .acct-role {
+      display: inline-block; margin-top: 8px; font-size: 11.5px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase;
+      padding: 3px 10px; border-radius: 999px; background: var(--orange-soft); border: 1px solid var(--orange); color: #9A3412;
+    }
+    .acct-rows { padding: 6px 16px; }
+    .acct-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--gray-line); font-size: 13px; }
+    .acct-rows div:last-child { border-bottom: 0; }
+    .acct-rows span { color: var(--muted); flex: 0 0 auto; }
+    .acct-rows b { color: var(--navy); text-align: right; word-break: break-all; }
+    .acct-btns { padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .acct-btns button {
+      padding: 10px; border-radius: 10px; border: 1.5px solid var(--navy); background: transparent; color: var(--navy);
+      font-weight: 700; cursor: pointer; font-size: 14px;
+    }
+    .acct-btns button:hover { background: var(--gray); }
+    .acct-btns button.primary { background: var(--orange); border-color: var(--orange); }
+    .acct-btns button.primary:hover { background: var(--orange-dark); border-color: var(--orange-dark); }
+
+    /* ---------- map area: the map and every panel live inside this box, below the header ---------- */
+    #stage { position: relative; flex: 1 1 auto; min-height: 300px; isolation: isolate; }
+    #map { position: absolute; inset: 0; }
+    .legend {
+      background: var(--white); color: var(--ink); padding: 10px 13px; line-height: 22px; border-radius: 12px;
+      border-top: 3px solid var(--orange); box-shadow: 0 6px 18px rgba(16, 42, 67, .30); font-size: 13px; font-weight: 600;
+    }
+    .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 7px; }
+    .dot.sosdot { background: var(--sos); box-shadow: 0 0 0 3px rgba(220, 38, 38, .30); }
+
+    /* emergency marker on the map (pulsing red circle with an ambulance) */
+    .sos-marker {
+      width: 34px; height: 34px; border-radius: 50%; background: var(--sos); border: 3px solid #fff; color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1;
+      animation: sosPulse 1.2s infinite;
+    }
+    @keyframes sosPulse {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .80); }
+      100% { box-shadow: 0 0 0 22px rgba(220, 38, 38, 0); }
+    }
+    /* hospital marker (shown in the emergency view) */
+    .hosp-marker {
+      width: 26px; height: 26px; border-radius: 7px; background: #fff; color: var(--sos); border: 2.5px solid var(--sos);
+      display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900; line-height: 1;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+    }
+    @media (prefers-reduced-motion: reduce) { .sos-marker { animation: none; } }
+
+    /* short message on top of the map */
+    #note {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 1050; display: none;
+      background: var(--navy); color: var(--white); padding: 9px 18px; border-radius: 22px; font-size: 13px; font-weight: 600;
+      border-bottom: 3px solid var(--repaired); box-shadow: 0 8px 22px rgba(16, 42, 67, .40); max-width: calc(100% - 30px); text-align: center;
+    }
+    #note.sos { border-bottom-color: var(--sos); }
+
+    /* complaint number pill */
+    .cno {
+      display: inline-block; font-family: Consolas, "Courier New", monospace; font-weight: 700; font-size: 12px;
+      color: var(--navy); background: var(--navy-tint); border: 1px solid var(--gray-line);
+      padding: 2px 8px; border-radius: 8px; white-space: nowrap; margin: 1px 0;
+    }
+
+    /* Priority list panel */
+    #panel {
+      position: absolute; top: 14px; left: 60px; z-index: 1000; background: var(--white); border-radius: 14px;
+      border-top: 4px solid var(--orange); box-shadow: 0 12px 34px rgba(16, 42, 67, .40);
+      max-height: calc(100% - 28px); overflow: auto; display: none; max-width: calc(100% - 80px);
+    }
+    #panel table { border-collapse: collapse; font-size: 13px; width: 100%; }
+    #panel th { background: var(--navy); color: var(--white); text-align: left; padding: 9px 11px; position: sticky; top: 0; font-size: 12px; letter-spacing: .4px; white-space: nowrap; }
+    #panel td { padding: 8px 11px; border-bottom: 1px solid var(--gray-line); }
+    #panel tr:hover td { background: var(--orange-soft); cursor: pointer; }
+    #panel tr.emg td { background: #FFF5F5; }
+    #panel tr.emg:hover td { background: var(--sos-soft); }
+    #panel table.emgtable th { background: var(--sos-dark); }
+    #panel button {
+      cursor: pointer; padding: 5px 12px; background: var(--orange); color: var(--navy); border: 0; border-radius: 14px;
+      font-size: 12px; font-weight: 700; transition: background .15s, transform .1s;
+    }
+    #panel button:hover { background: var(--orange-dark); transform: translateY(-1px); }
+
+    /* Reports panel */
+    #reports {
+      position: absolute; top: 14px; left: 60px; right: 12px; z-index: 1000; background: var(--white);
+      border-radius: 14px; border-top: 4px solid var(--orange); box-shadow: 0 12px 34px rgba(16, 42, 67, .40);
+      max-height: calc(100% - 28px); overflow: auto; display: none;
+    }
+    #reports table { border-collapse: collapse; font-size: 13px; width: 100%; }
+    #reports th { background: var(--navy); color: var(--white); text-align: left; padding: 9px 11px; font-size: 12px; letter-spacing: .4px; white-space: nowrap; }
+    #reports td { padding: 8px 11px; border-bottom: 1px solid var(--gray-line); }
+    #reports tr.rep:hover td { background: var(--orange-soft); cursor: pointer; }
+    #reports a { color: var(--navy); font-weight: 700; text-decoration-color: var(--orange); text-underline-offset: 3px; }
+    #reports a:hover { color: var(--orange-dark); }
+
+    /* section headings: Emergency / Pending / Repaired */
+    .sec { font-weight: 800; font-size: 14px; padding: 11px 14px; letter-spacing: .3px; }
+    .sec.pending { background: var(--orange-soft); color: var(--navy); border-left: 6px solid var(--orange); }
+    .sec.repaired { background: var(--navy-tint); color: var(--navy); border-left: 6px solid var(--repaired); border-top: 2px solid var(--white); }
+    .sec.emergency { background: var(--sos-soft); color: var(--sos-dark); border-left: 6px solid var(--sos); }
+    .empty { color: var(--muted); font-style: italic; text-align: center; padding: 14px; }
+    .badge { padding: 3px 11px; border-radius: 12px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .badge.pending { background: var(--orange-soft); color: #9A3412; border: 1px solid var(--orange); }
+    .badge.repaired { background: var(--navy-tint); color: var(--repaired); border: 1px solid var(--repaired); }
+    .badge.sos { background: var(--sos-soft); color: var(--sos-dark); border: 1px solid var(--sos); }
+    .muted { color: var(--muted); font-style: italic; }
+    .hosp-line { font-size: 12px; color: var(--sos-dark); margin-top: 3px; font-weight: 600; }
+
+    /* Assistant (top right of the map, clear of the legend) */
+    #chat {
+      position: absolute; top: 14px; right: 12px; width: 345px; max-width: calc(100% - 24px); z-index: 1000; background: var(--white);
+      border-radius: 16px; border-top: 5px solid var(--orange); box-shadow: 0 14px 40px rgba(16, 42, 67, .45);
+      display: none; padding: 12px;
+    }
+    #chatlog { height: clamp(110px, calc(100vh - 360px), 225px); overflow: auto; font-size: 13px; margin-bottom: 9px; background: var(--gray); border-radius: 10px; padding: 7px 9px; }
+    #chatlog p { margin: 6px 0; padding: 7px 10px; border-radius: 10px; background: var(--white); border-left: 3px solid var(--orange); box-shadow: 0 1px 3px rgba(16, 42, 67, .10); line-height: 1.45; }
+    #chat input { width: 68%; padding: 9px 11px; border: 1.5px solid var(--gray-line); border-radius: 10px; background: var(--gray); outline: none; }
+    #chat input:focus { border-color: var(--orange); background: var(--white); box-shadow: 0 0 0 3px rgba(249, 115, 22, .20); }
+    #chat button { padding: 9px 15px; cursor: pointer; background: var(--orange); color: var(--navy); border: 0; border-radius: 10px; font-weight: 700; }
+    #chat button:hover { background: var(--orange-dark); }
+
+    /* ---------- change password pop-up ---------- */
+    .modal {
+      position: fixed; inset: 0; z-index: 2000; background: rgba(11, 31, 51, .62);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .dialog {
+      width: 400px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: #fff; color: var(--ink);
+      border-radius: 18px; border-top: 5px solid var(--orange); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); padding: 20px 22px 22px;
+    }
+    .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .dlg-head b { font-size: 19px; color: var(--navy); }
+    .dlg-head .x { border: 0; background: none; font-size: 26px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; }
+    .dlg-head .x:hover { color: var(--orange-dark); }
+    .tabs { display: flex; gap: 6px; background: var(--gray); padding: 4px; border-radius: 12px; margin-bottom: 6px; }
+    .tab { flex: 1; padding: 8px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--navy); font-weight: 700; font-size: 13px; cursor: pointer; }
+    .tab.on { background: var(--navy); color: #fff; }
+    .dialog label.f { display: block; font-size: 12.5px; font-weight: 700; margin: 12px 0 4px; color: var(--navy); }
+    .dialog input.in {
+      display: block; width: 100%; margin: 0; padding: 10px 11px; border: 1.5px solid var(--gray-line); border-radius: 10px;
+      background: var(--gray); color: var(--ink); outline: none; font-size: 14px;
+    }
+    .dialog input.in:focus { border-color: var(--orange); background: #fff; box-shadow: 0 0 0 3px rgba(249, 115, 22, .20); }
+    .dialog input.code { letter-spacing: 8px; text-align: center; font-size: 20px; font-weight: 800; margin-top: 10px; }
+    .dialog .btn {
+      display: block; width: 100%; margin-top: 14px; padding: 11px; border: 0; border-radius: 11px; background: var(--orange);
+      color: var(--navy); font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 6px 14px rgba(249, 115, 22, .35);
+    }
+    .dialog .btn:hover { background: var(--orange-dark); }
+    .dialog .btn.alt { background: transparent; border: 1.5px solid var(--navy); box-shadow: none; }
+    .dialog .btn.alt:hover { background: var(--gray); }
+    .dialog .btn:disabled { opacity: .55; cursor: default; }
+    .dhint { font-size: 13px; line-height: 1.5; background: var(--orange-soft); border-left: 4px solid var(--orange); padding: 9px 11px; border-radius: 8px; margin: 10px 0 0; color: var(--navy); }
+    .linkbtn {
+      display: block; width: 100%; margin-top: 12px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer;
+      color: var(--navy); font-weight: 600; font-size: 13px; text-decoration: underline; text-decoration-color: var(--orange); text-underline-offset: 3px;
+    }
+    .dialog label.showpw { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+    #pwMsg { margin-top: 12px; font-size: 13.5px; text-align: center; color: var(--err); line-height: 1.4; }
+    #pwMsg:not(:empty) { background: #FDECEA; padding: 9px 11px; border-radius: 8px; }
+    #pwMsg.ok { color: var(--ok); }
+    #pwMsg.ok:not(:empty) { background: #E6F6EC; }
+
+    @media (max-width: 700px) {
+      #panel { left: 10px; max-width: calc(100% - 20px); }
+      #reports { left: 10px; right: 10px; }
+      header { padding: 10px 12px; grid-template-columns: minmax(0, 1fr) auto; }
+      .brand { font-size: 16px; }
+      #filters { grid-column: 1 / -1; justify-content: flex-start; }
+    }
+    @media (min-width: 701px) and (max-width: 1100px) {
+      header { grid-template-columns: minmax(0, 1fr) auto; }
+      #filters { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand"><b>RoadGuard AI: Admin Dashboard</b></span>
+    <div id="filters">
+      <div class="nav-menu" id="mapMenu">
+        <button class="nav-trigger" aria-expanded="false" onclick="toggleNavMenu('mapMenu')">Map <span class="chevron">▼</span></button>
+        <div class="nav-menu-items" aria-label="Map filters">
+          <button onclick="load()">All</button>
+          <button onclick="load('High')">High</button>
+          <button onclick="load('Medium')">Medium</button>
+          <button onclick="load('Low')">Low</button>
+          <button class="sosbtn" onclick="load('Emergency')" title="Potholes within 500 m of a hospital">🚨 Emergency</button>
+          <button id="btnRepaired" onclick="toggleRepaired()" aria-pressed="false">Repaired locations</button>
+        </div>
+      </div>
+      <div class="nav-menu" id="reportsMenu">
+        <button class="nav-trigger" aria-expanded="false" onclick="toggleNavMenu('reportsMenu')">Reports <span class="chevron">▼</span></button>
+        <div class="nav-menu-items" aria-label="Report tools">
+          <button onclick="togglePriority()">Priority list</button>
+          <button onclick="toggleReports()">All reports</button>
+          <button onclick="window.open('/report')">Download report</button>
+        </div>
+      </div>
+      <button class="nav-trigger" onclick="toggleChat()">Assistant</button>
+    </div>
+
+    <!-- account circle (top right corner) -->
+    <div class="acct" id="acct">
+      <button id="avatar" class="avatar" title="Account" aria-haspopup="true" aria-expanded="false" onclick="toggleAcct(event)">?</button>
+      <div id="acctMenu" class="acct-menu" hidden>
+        <div class="acct-top">
+          <div class="avatar big" id="avatarBig">?</div>
+          <div class="acct-name" id="acctName">...</div>
+          <span class="acct-role" id="acctRole">...</span>
+        </div>
+        <div class="acct-rows">
+          <div><span>Username</span><b id="acctUser">-</b></div>
+          <div><span>Email</span><b id="acctEmail">-</b></div>
+        </div>
+        <div class="acct-btns">
+          <button class="primary" onclick="openPw()">Change password</button>
+          <button onclick="logout()">Logout</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="map"></div>
+    <div id="note"></div>
+    <div id="panel"></div>
+    <div id="reports"></div>
+
+    <div id="chat">
+      <div id="chatlog"><p>Ask me, for example: Which place should be repaired first?</p></div>
+      <input id="q" placeholder="Type your question" onkeydown="if(event.key==='Enter') ask()" />
+      <button onclick="ask()">Ask</button>
+    </div>
+  </div>
+
+  <!-- change password pop-up -->
+  <div id="pwModal" class="modal" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+      <div class="dlg-head"><b id="pwTitle">Change password</b><button class="x" onclick="closePw()" title="Close">&times;</button></div>
+
+      <div class="tabs">
+        <button type="button" id="tabOld" class="tab on" onclick="pwTab('old')">Use current password</button>
+        <button type="button" id="tabCode" class="tab" onclick="pwTab('code')">Email me a code</button>
+      </div>
+
+      <!-- way 1: current password -->
+      <form id="pwOld">
+        <label class="f" for="pwCur">Current password</label>
+        <input class="in" type="password" id="pwCur" autocomplete="current-password" required />
+        <label class="f" for="pwNew1">New password <span style="font-weight:400;color:#627D98">(4+ characters)</span></label>
+        <input class="in" type="password" id="pwNew1" autocomplete="new-password" required />
+        <label class="f" for="pwNew2">Confirm new password</label>
+        <input class="in" type="password" id="pwNew2" autocomplete="new-password" required />
+        <button type="submit" class="btn" id="pwOldBtn">Change password</button>
+      </form>
+
+      <!-- way 2: code by email -->
+      <div id="pwCodeBox" hidden>
+        <div id="pwStep1">
+          <div class="dhint" id="pwMailHint"></div>
+          <button type="button" class="btn" id="pwSendBtn">Send code</button>
+          <button type="button" class="linkbtn" id="pwHave">I already have a code</button>
+        </div>
+        <form id="pwStep2" hidden>
+          <div class="dhint" id="pwSentHint"></div>
+          <input class="in code" id="pwCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" required />
+          <label class="f" for="pwCNew1">New password <span style="font-weight:400;color:#627D98">(4+ characters)</span></label>
+          <input class="in" type="password" id="pwCNew1" autocomplete="new-password" required />
+          <label class="f" for="pwCNew2">Confirm new password</label>
+          <input class="in" type="password" id="pwCNew2" autocomplete="new-password" required />
+          <button type="submit" class="btn" id="pwCodeBtn">Change password</button>
+          <button type="button" class="btn alt" id="pwResend" disabled>Resend code</button>
+        </form>
+      </div>
+
+      <label class="showpw"><input type="checkbox" id="pwShow" /> Show passwords</label>
+      <div id="pwMsg"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    if (typeof L === "undefined") {
+      document.getElementById("map").innerHTML =
+        "<p style='padding:20px'>Map library could not load. Check your internet connection and refresh.</p>";
+    }
+
+    const colors = { High: "#DC2626", Medium: "#F59E0B", Low: "#16A34A" };
+    const repairedColor = "#1E3A8A";        // dark blue for repaired locations
+    const sosColor = "#DC2626";             // red for emergency places and hospital zones
+    const EMERGENCY_RADIUS_M = 500;         // keep the same as HOSPITAL_RADIUS_M in backend/priority.py
+    const map = L.map("map").setView([9.9252, 78.1198], 13);  // Madurai
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19
+    }).addTo(map);
+
+    let layer = L.layerGroup().addTo(map);
+
+    // which dots are on the map: "active" = High / Medium / Low / Emergency, "repaired" = dark blue repaired dots only
+    let mode = "active";
+    let currentLevel;                        // the filter that was chosen last (High, Medium, Low or Emergency)
+    let loadSeq = 0;                         // counts map loads, so a slow older load can never draw over a newer one
+    let areaRun = 0;                         // counts area-name jobs, so only one runs at a time
+    let overlayRequest = 0;                  // counts panel openings, so a slow older panel is never shown
+
+    const sosIcon = L.divIcon({
+      className: "",
+      html: '<div class="sos-marker">🚑</div>',
+      iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -18]
+    });
+    const hospIcon = L.divIcon({
+      className: "",
+      html: '<div class="hosp-marker">+</div>',
+      iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -14]
+    });
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    // one or more complaint numbers as pills, one under the other
+    function cnoPills(list) {
+      const items = (list || []).filter(Boolean);
+      return items.length ? items.map(c => `<span class="cno">${esc(c)}</span>`).join("<br>") : "-";
+    }
+
+    // distance in metres between two points
+    function distM(lat1, lon1, lat2, lon2) {
+      const R = 6371000, rad = x => x * Math.PI / 180;
+      const dp = rad(lat2 - lat1), dl = rad(lon2 - lon1);
+      const a = Math.sin(dp / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dl / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    // short message on top of the map
+    let noteTimer;
+    function note(text, sos, persist) {
+      const n = $("note");
+      n.textContent = text;
+      n.className = sos ? "sos" : "";
+      n.style.display = "block";
+      clearTimeout(noteTimer);
+      noteTimer = persist ? null : setTimeout(() => { n.style.display = "none"; }, 4500);
+    }
+
+    // Loads JSON from the server. If the login has ended, the admin goes to the login page.
+    // Returns null when the data could not be loaded (a message is shown on the map).
+    async function getJSON(url) {
+      let res;
+      try {
+        res = await fetch(url);
+      } catch (e) {
+        note("Could not reach the server. Please check that it is running.", true, true);
+        return null;
+      }
+      if (res.status === 401 || res.status === 403) { location.href = "/dashboard/login.html"; return null; }
+      if (!res.ok) { note("The server could not load this data (error " + res.status + ").", true, true); return null; }
+      return res.json();
+    }
+
+    // the "Repaired locations" button is dark blue while that view is on
+    function setRepairedButtons(on) {
+      const b = $("btnRepaired");
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+
+    // Keep map filters and floating panels mutually exclusive.
+    function closeNavMenus() {
+      document.querySelectorAll(".nav-menu").forEach(menu => {
+        menu.classList.remove("open");
+        menu.querySelector(".nav-trigger").setAttribute("aria-expanded", "false");
+      });
+    }
+    function toggleNavMenu(id) {
+      const target = $(id);
+      const shouldOpen = !target.classList.contains("open");
+      closeNavMenus();
+      if (shouldOpen) {
+        target.classList.add("open");
+        target.querySelector(".nav-trigger").setAttribute("aria-expanded", "true");
+      }
+    }
+    document.addEventListener("click", ev => {
+      if (!ev.target.closest(".nav-menu")) closeNavMenus();
+      if (ev.target.closest(".nav-menu-items button")) closeNavMenus();
+    });
+    function closeDashboardOverlays() {
+      overlayRequest++;
+      areaRun++;                                   // stops any area-name lookups that are still running
+      closeNavMenus();
+      $("panel").style.display = "none";
+      $("reports").style.display = "none";
+      $("chat").style.display = "none";
+      clearTimeout(noteTimer);
+      $("note").style.display = "none";
+    }
+
+    // text lines about a pending place, used in the map popup
+    function placePopup(g) {
+      const emg = g.emergency
+        ? `<div style="color:#991B1B;font-weight:800;margin-bottom:4px">🚨 EMERGENCY: ${g.hospital_distance_m} m from ${esc(g.hospital)}</div>`
+        : "";
+      return emg +
+        `${cnoPills(g.complaint_nos)}<br>` +
+        `Priority: <b>${g.priority}</b>${g.reports >= 2 ? " 🔁 reported by " + g.reports + " users" : ""}<br>` +
+        `Complaints here: ${g.complaints}<br>Potholes: ${g.potholes}<br>Size: ${g.size}<br>Days unrepaired: ${g.days_unrepaired}`;
+    }
+
+    // Active view: ONE marker per location. Colour = priority (High / Medium / Low).
+    // Places within 500 m of a hospital get the red ambulance marker, whatever their priority is.
+    async function load(level) {
+      closeDashboardOverlays();
+      const seq = ++loadSeq;
+      const groups = await getJSON("/priority");
+      if (groups === null || seq !== loadSeq) return;      // failed, or another view was chosen meanwhile
+
+      mode = "active";
+      currentLevel = level;
+      setRepairedButtons(false);
+      layer.clearLayers();
+
+      const emergencyOnly = level === "Emergency";
+      const points = [];
+      groups.forEach(g => {
+        if (emergencyOnly) { if (!g.emergency) return; }
+        else if (level && g.priority !== level) return;
+
+        const pt = [g.lat, g.lon];
+        points.push(pt);
+        const marker = g.emergency
+          ? L.marker(pt, { icon: sosIcon, zIndexOffset: 1000 })
+          : L.circleMarker(pt, { radius: 8, color: colors[g.priority], fillColor: colors[g.priority], fillOpacity: 0.8 });
+        marker.bindPopup(placePopup(g)).addTo(layer);
+      });
+
+      if (emergencyOnly) {
+        await showEmergencyView(groups, points, seq);
+      } else if (!points.length) {
+        const label = level ? level.toLowerCase() + " " : "";
+        note("No " + label + "reports to display.", false, true);
+      }
+    }
+
+    // Emergency view: also draws the hospitals that have an emergency place inside their 500 m zone
+    async function showEmergencyView(groups, points, seq) {
+      let info = { hospitals: [], count: 0, radius_m: EMERGENCY_RADIUS_M };
+      try {
+        const r = await fetch("/hospitals");
+        if (r.ok) info = await r.json();
+      } catch (e) {}
+      if (seq !== loadSeq) return;                         // another view was chosen while the hospitals loaded
+
+      const emergencies = groups.filter(g => g.emergency);
+      info.hospitals.forEach(h => {
+        const near = emergencies.filter(g => distM(h.lat, h.lon, g.lat, g.lon) <= info.radius_m);
+        if (!near.length) return;
+        L.circle([h.lat, h.lon], {
+          radius: info.radius_m, color: sosColor, weight: 1.5, dashArray: "6 6", fillColor: sosColor, fillOpacity: 0.07
+        }).addTo(layer);
+        L.marker([h.lat, h.lon], { icon: hospIcon })
+          .bindPopup(`<b>${esc(h.name)}</b><br>Hospital: ${near.length} emergency place(s) within ${info.radius_m} m`)
+          .addTo(layer);
+        points.push([h.lat, h.lon]);
+      });
+
+      if (emergencies.length) {
+        map.fitBounds(points, { padding: [70, 70], maxZoom: 17 });
+        note("🚨 " + emergencies.length + " emergency place(s) within " + info.radius_m + " m of a hospital.", true);
+      } else if (!info.count) {
+        note("Hospital data is still loading. Please try again in a few seconds.", true);
+      } else {
+        note("No pothole is within " + info.radius_m + " m of a hospital right now.");
+      }
+    }
+
+    // ---------- Repaired locations: dark blue dots, ONE per location (click the button again to hide them) ----------
+    async function showRepaired() {
+      closeDashboardOverlays();
+      const seq = ++loadSeq;
+      const spots = await getJSON("/repaired-locations");
+      if (spots === null || seq !== loadSeq) return;
+
+      mode = "repaired";
+      setRepairedButtons(true);
+      layer.clearLayers();                // this removes the High / Medium / Low dots from the map
+
+      const points = [];
+      let complaintTotal = 0;
+      spots.forEach(s => {
+        const pt = [s.lat, s.lon];
+        points.push(pt);
+        complaintTotal += s.complaints;
+        L.circleMarker(pt, {
+          radius: 9, color: "#FFFFFF", weight: 2, fillColor: repairedColor, fillOpacity: 0.9
+        }).bindPopup(
+          `${cnoPills(s.complaint_nos)}<br>` +
+          `Complaints here: <b>${s.complaints}</b> (from ${s.reporters} user(s))<br>` +
+          `Potholes: ${s.potholes}<br>Size: ${s.size}<br>` +
+          `Status: <b style="color:${repairedColor}">Repaired</b><br>` +
+          `Repaired on (IST): ${esc(s.repaired_on || "not recorded")}`
+        ).addTo(layer);
+      });
+
+      if (points.length) {
+        map.fitBounds(points, { padding: [60, 60], maxZoom: 16 });
+        const locationLabel = spots.length === 1 ? "location" : "locations";
+        const complaintLabel = complaintTotal === 1 ? "complaint" : "complaints";
+        note("Showing " + spots.length + " repaired " + locationLabel + " (" + complaintTotal + " " + complaintLabel + ") in dark blue. Click the button again to hide them.");
+      } else {
+        note("No repaired locations yet.");
+      }
+    }
+
+    // one button: first click shows the repaired locations, the next click hides them again
+    async function toggleRepaired() {
+      if (mode === "repaired") {
+        await load(currentLevel);          // brings the normal dots back
+        note("Repaired locations hidden.");
+      } else {
+        await showRepaired();
+      }
+    }
+
+    // redraws whichever view is open (used after something changed)
+    function refresh() {
+      return mode === "repaired" ? showRepaired() : load(currentLevel);
+    }
+
+    // ---------- Priority list: Emergency section on top, normal priority list below ----------
+    function priorityTable(items, emergency) {
+      const head = emergency
+        ? "<table class='emgtable'><tr><th>#</th><th>Emergency</th><th>Complaint no.</th><th>Priority</th><th>Reports</th><th>Size</th><th>Days</th><th></th></tr>"
+        : "<table><tr><th>#</th><th>Complaint no.</th><th>Priority</th><th>Reports</th><th>Size</th><th>Days</th><th></th></tr>";
+      const rows = items.map((d, i) => {
+        const emgCell = emergency
+          ? `<td><span class="badge sos">🚨 EMERGENCY</span><div class="hosp-line">${esc(d.hospital)} · ${d.hospital_distance_m} m</div></td>`
+          : "";
+        const repeat = d.reports >= 2 ? " 🔁" : "";
+        return `<tr class="${emergency ? "emg" : ""}" onclick="map.setView([${d.lat},${d.lon}],17)">
+          <td>${i + 1}</td>${emgCell}<td>${cnoPills(d.complaint_nos)}</td><td>${d.priority}</td><td>${d.reports}${repeat}</td>
+          <td>${d.size}</td><td>${d.days_unrepaired}</td>
+          <td><button onclick="event.stopPropagation(); repair([${d.ids}])">Repaired</button></td></tr>`;
+      }).join("");
+      return head + rows + "</table>";
+    }
+
+    async function togglePriority() {
+      const panel = $("panel");
+      if (panel.style.display === "block") { closeDashboardOverlays(); return; }
+      closeDashboardOverlays();
+      const request = overlayRequest;
+      const data = await getJSON("/priority");
+      if (data === null || request !== overlayRequest) return;
+      if (!data.length) {
+        panel.innerHTML = "<div style='padding:12px'>No reports yet.</div>";
+      } else {
+        const emg = data.filter(d => d.emergency);
+        const reg = data.filter(d => !d.emergency);
+        panel.innerHTML =
+          `<div class="sec emergency">🚨 Emergency: within ${EMERGENCY_RADIUS_M} m of a hospital (${emg.length})</div>` +
+          (emg.length ? priorityTable(emg, true) : `<div class="empty">No pothole is near a hospital right now</div>`) +
+          `<div class="sec pending">Priority list (${reg.length})</div>` +
+          (reg.length ? priorityTable(reg, false) : `<div class="empty">No other pending places</div>`);
+      }
+      panel.style.display = "block";
+    }
+
+    async function repair(ids) {
+      if (!confirm("Mark this place as repaired?")) return;
+      let failed = 0;
+      for (const id of ids) {
+        try {
+          const r = await fetch(`/damages/${id}/repair`, { method: "PATCH" });
+          if (r.status === 401 || r.status === 403) { location.href = "/dashboard/login.html"; return; }
+          if (!r.ok) failed++;
+        } catch (e) {
+          failed++;
+        }
+      }
+      $("panel").style.display = "none";
+      await refresh();
+      await togglePriority();
+      if (failed) note("Could not mark " + failed + " item(s) as repaired. Please try again.", true);
+    }
+
+    // ---------- All reports: Pending and Repaired in separate sections ----------
+    const areaCache = {};
+
+    async function areaName(lat, lon) {
+      const key = lat.toFixed(4) + "," + lon.toFixed(4);
+      if (areaCache[key]) return areaCache[key];
+      let name = "Unknown area";
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=${lat}&lon=${lon}`);
+        const d = await r.json();
+        const a = d.address || {};
+        name = a.suburb || a.neighbourhood || a.city_district || a.village || a.town || a.city || "Unknown area";
+        if (a.city && name !== a.city) name += ", " + a.city;
+      } catch (e) {}
+      areaCache[key] = name;
+      return name;
+    }
+
+    // one table row for one report (x._i is its position in the full list, used for the area cell id)
+    function reportRow(x, number, repaired) {
+      const cls = repaired ? "repaired" : "pending";
+      const extra = repaired
+        ? `<td>${x.repaired_time ? esc(x.repaired_time) : "<span class='muted'>Not recorded</span>"}</td>`
+        : "";
+      return `<tr class="rep" onclick="map.setView([${x.lat},${x.lon}],17)">
+        <td>${number}</td><td>${cnoPills([x.complaint_no])}</td><td>${esc(x.username)}</td><td>${x.time}</td>
+        <td id="area${x._i}">${x.area ? esc(x.area) : "..."}</td><td>${x.lat}, ${x.lon}</td><td>${x.potholes}</td>
+        <td>${x.size}</td><td><span class="badge ${cls}">${x.status}</span></td>${extra}
+        <td><a href="/report-photo/${x.report_id}" target="_blank" onclick="event.stopPropagation()">View</a></td></tr>`;
+    }
+
+    // a heading followed by its own table (or a "none" line)
+    function section(title, cls, items, emptyText, repaired) {
+      let html = `<div class="sec ${cls}">${title} (${items.length})</div>`;
+      if (!items.length) return html + `<div class="empty">${emptyText}</div>`;
+      html += "<table><tr><th>#</th><th>Complaint no.</th><th>User</th><th>Uploaded (IST)</th><th>Area</th><th>Location</th>" +
+              "<th>Potholes</th><th>Size</th><th>Status</th>" +
+              (repaired ? "<th>Repaired on (IST)</th>" : "") +
+              "<th>Photo</th></tr>";
+      html += items.map((x, n) => reportRow(x, n + 1, repaired)).join("");
+      return html + "</table>";
+    }
+
+    async function toggleReports() {
+      const box = $("reports");
+      if (box.style.display === "block") { closeDashboardOverlays(); return; }
+      closeDashboardOverlays();
+      const request = overlayRequest;
+      const rows = await getJSON("/reports");
+      if (rows === null || request !== overlayRequest) return;
+      rows.forEach((x, i) => { x._i = i; });
+
+      if (!rows.length) {
+        box.innerHTML = "<div style='padding:12px'>No photos uploaded yet.</div>";
+      } else {
+        const pending = rows.filter(x => x.status !== "Repaired");
+        // most recently repaired first; reports with no recorded time go last
+        const repaired = rows.filter(x => x.status === "Repaired")
+          .sort((a, b) => (b.repaired_at || "").localeCompare(a.repaired_at || ""));
+        box.innerHTML =
+          section("Pending", "pending", pending, "No pending reports", false) +
+          section("Repaired", "repaired", repaired, "No repaired reports yet", true);
+      }
+      box.style.display = "block";
+
+      // reports without a typed area get a name from the map (about 1 request per second).
+      // Only one job runs at a time: closing or reopening the panel stops the old one.
+      const job = ++areaRun;
+      for (let i = 0; i < rows.length; i++) {
+        if (job !== areaRun) break;
+        if (rows[i].area) continue;
+        const cell = $("area" + i);
+        if (!cell) break;
+        const known = areaCache[rows[i].lat.toFixed(4) + "," + rows[i].lon.toFixed(4)];
+        cell.textContent = await areaName(rows[i].lat, rows[i].lon);
+        if (!known) await new Promise(r => setTimeout(r, 1100));
+      }
+    }
+
+    // ---------- AI assistant ----------
+    function toggleChat() {
+      const c = $("chat");
+      const shouldOpen = c.style.display !== "block";
+      closeDashboardOverlays();
+      if (shouldOpen) c.style.display = "block";
+    }
+
+    async function ask() {
+      const input = $("q");
+      const log = $("chatlog");
+      const text = input.value.trim();
+      if (!text) return;
+      log.innerHTML += `<p><b>You:</b> ${esc(text)}</p><p id="wait"><i>Thinking...</i></p>`;
+      input.value = "";
+      log.scrollTop = log.scrollHeight;
+
+      const body = new FormData();
+      body.append("question", text);
+      let answer = "No answer.";
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 45000);   // give up after 45 seconds
+      try {
+        const r = await fetch("/agent/ask", { method: "POST", body, signal: ctrl.signal });
+        const d = await r.json();
+        answer = d.answer || d.detail || answer;
+      } catch (e) {
+        answer = "The assistant took too long. Please try again.";
+      }
+      clearTimeout(timer);
+
+      $("wait").remove();
+      log.innerHTML += `<p><b>Assistant:</b> ${esc(answer).replace(/\n/g, "<br>")}</p>`;
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function logout() {
+      await fetch("/auth/logout", { method: "POST" });
+      location.href = "/dashboard/login.html";
+    }
+
+    // ================= Account circle, account details and change password =================
+    let account = null;
+
+    function openAcct(open) {
+      $("acctMenu").hidden = !open;
+      $("avatar").setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    function toggleAcct(ev) { ev.stopPropagation(); openAcct($("acctMenu").hidden); }
+    document.addEventListener("click", ev => { if (!$("acct").contains(ev.target)) openAcct(false); });
+    document.addEventListener("keydown", ev => { if (ev.key === "Escape") { openAcct(false); if (!$("pwModal").hidden) closePw(); } });
+
+    function fillAccount(u) {
+      account = u;
+      const initial = ((u.username || "?").trim().charAt(0) || "?").toUpperCase();
+      $("avatar").textContent = initial;
+      $("avatarBig").textContent = initial;
+      $("acctName").textContent = u.username;
+      $("acctRole").textContent = u.role === "admin" ? "Administrator" : "Citizen";
+      $("acctUser").textContent = u.username;
+      $("acctEmail").textContent = u.email || "Not set";
+    }
+
+    let pwTimer = null;
+    const PW_BOXES = ["pwCur", "pwNew1", "pwNew2", "pwCNew1", "pwCNew2"];
+
+    function pwMsg(text, ok) {
+      const m = $("pwMsg");
+      m.textContent = text || "";
+      m.className = ok ? "ok" : "";
+    }
+
+    function resetPwForms() {
+      clearInterval(pwTimer);
+      PW_BOXES.concat(["pwCode"]).forEach(id => { $(id).value = ""; });
+      PW_BOXES.forEach(id => { $(id).type = "password"; });
+      $("pwShow").checked = false;
+      $("pwStep1").hidden = false;
+      $("pwStep2").hidden = true;
+      $("pwResend").disabled = true;
+      $("pwResend").textContent = "Resend code";
+      $("pwSendBtn").disabled = !(account && account.email);
+      pwMsg("");
+    }
+
+    function pwTab(which) {
+      const code = which === "code";
+      $("tabOld").classList.toggle("on", !code);
+      $("tabCode").classList.toggle("on", code);
+      $("pwOld").hidden = code;
+      $("pwCodeBox").hidden = !code;
+      pwMsg("");
+      if (code) {
+        const mail = account && account.email;
+        $("pwMailHint").textContent = mail
+          ? "We will email a 6-digit code to " + mail + ". Enter it here to set a new password."
+          : "No email is saved on this account, so a code cannot be sent. Use your current password instead.";
+        if ($("pwStep2").hidden) $("pwSendBtn").disabled = !mail;
+      }
+    }
+
+    function openPw() {
+      openAcct(false);
+      resetPwForms();
+      pwTab("old");
+      $("pwModal").hidden = false;
+      $("pwCur").focus();
+    }
+    function closePw() {
+      $("pwModal").hidden = true;
+      resetPwForms();
+    }
+    $("pwModal").addEventListener("click", ev => { if (ev.target === $("pwModal")) closePw(); });
+
+    $("pwShow").addEventListener("change", ev => {
+      PW_BOXES.forEach(id => { $(id).type = ev.target.checked ? "text" : "password"; });
+    });
+    $("pwCode").addEventListener("input", ev => {
+      ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 6);
+    });
+
+    function startPwCountdown() {
+      let left = 60;
+      const b = $("pwResend");
+      b.disabled = true;
+      b.textContent = "Resend code in " + left + "s";
+      clearInterval(pwTimer);
+      pwTimer = setInterval(() => {
+        left--;
+        if (left <= 0) { clearInterval(pwTimer); b.disabled = false; b.textContent = "Resend code"; }
+        else { b.textContent = "Resend code in " + left + "s"; }
+      }, 1000);
+    }
+
+    // asks the server to email a code
+    async function sendPwCode(fromResend) {
+      const btn = fromResend ? $("pwResend") : $("pwSendBtn");
+      btn.disabled = true;
+      pwMsg("");
+      let ok = false;
+      try {
+        const r = await fetch("/auth/change-password-send-code", { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          ok = true;
+          $("pwSentHint").textContent = "We sent a 6-digit code to " + (d.email || (account && account.email) || "your email") + ". It works for 10 minutes.";
+          $("pwStep1").hidden = true;
+          $("pwStep2").hidden = false;
+          $("pwCode").value = "";
+          $("pwCode").focus();
+          startPwCountdown();
+        } else {
+          pwMsg(typeof d.detail === "string" ? d.detail : "Could not send the code. Please try again.");
+        }
+      } catch (e) {
+        pwMsg("Could not reach the server.");
+      }
+      if (!ok) btn.disabled = false;
+    }
+    $("pwSendBtn").addEventListener("click", () => sendPwCode(false));
+    $("pwResend").addEventListener("click", () => sendPwCode(true));
+    $("pwHave").addEventListener("click", () => {
+      $("pwStep1").hidden = true;
+      $("pwStep2").hidden = false;
+      $("pwSentHint").textContent = "Enter the 6-digit code that was emailed to you.";
+      $("pwResend").disabled = false;
+      $("pwCode").focus();
+    });
+
+    // sends the new password and shows the result
+    async function submitPw(url, fields, btn) {
+      btn.disabled = true;
+      pwMsg("");
+      try {
+        const body = new FormData();
+        for (const k in fields) body.append(k, fields[k]);
+        const r = await fetch(url, { method: "POST", body });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { pwMsg(typeof d.detail === "string" ? d.detail : "Could not change the password."); return; }
+        resetPwForms();
+        pwMsg("Password changed. Use your new password the next time you log in.", true);
+      } catch (e) {
+        pwMsg("Could not reach the server.");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    $("pwOld").addEventListener("submit", ev => {
+      ev.preventDefault();
+      const n1 = $("pwNew1").value, n2 = $("pwNew2").value;
+      if (n1.length < 8) { pwMsg("New password needs 8+ characters."); return; }
+      if (n1 !== n2) { pwMsg("The two new passwords do not match."); return; }
+      submitPw("/auth/change-password", { current_password: $("pwCur").value, new_password: n1 }, $("pwOldBtn"));
+    });
+
+    $("pwStep2").addEventListener("submit", ev => {
+      ev.preventDefault();
+      const n1 = $("pwCNew1").value, n2 = $("pwCNew2").value;
+      if (!/^\d{6}$/.test($("pwCode").value)) { pwMsg("Enter the 6-digit code from the email."); return; }
+      if (n1.length < 4) { pwMsg("New password needs 4+ characters."); return; }
+      if (n1 !== n2) { pwMsg("The two new passwords do not match."); return; }
+      submitPw("/auth/change-password-with-code", { code: $("pwCode").value, new_password: n1 }, $("pwCodeBtn"));
+    });
+
+    // ================= Map extras and page start =================
+    const legend = L.control({ position: "bottomright" });
+    legend.onAdd = () => {
+      const div = L.DomUtil.create("div", "legend");
+      div.innerHTML =
+        `<div><span class="dot sosdot"></span>🚨 Emergency (near hospital)</div>` +
+        Object.entries({ ...colors, Repaired: repairedColor })
+          .map(([k, c]) => `<div><span class="dot" style="background:${c}"></span>${k}</div>`).join("");
+      return div;
+    };
+    legend.addTo(map);
+
+    // Redraw the map when the window or the map box changes size (for example when the header wraps)
+    window.addEventListener("resize", () => map.invalidateSize());
+    if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe($("stage"));
+
+    // Only admins may see this page
+    (async () => {
+      const r = await fetch("/auth/me");
+      const u = r.ok ? await r.json() : null;
+      if (!u || u.role !== "admin") { location.href = "/dashboard/login.html"; return; }
+      fillAccount(u);
+      map.invalidateSize();
+      load();
+    })();
+  </script>
+</body>
+</html>
